@@ -1,0 +1,17 @@
+{
+  "name": "dead-county",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DEAD COUNTY - hardcore isometric zombie survival sandbox for mobile browsers",
+  "scripts": {
+    "dev": "node scripts/build.mjs --serve",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3"
+  }
+}

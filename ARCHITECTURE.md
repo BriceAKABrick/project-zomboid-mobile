@@ -1,0 +1,39 @@
+# Architecture
+
+TypeScript, WebGL2, esbuild. No runtime dependencies.
+
+## Why not Phaser
+The brief suggested Phaser 3 "or a more suitable stack". Phaser draws flat sprites sorted by hand. Here the world is real 3D geometry seen by one fixed 2:1 camera and rendered at pixel-art resolution, then scaled up by a whole number. That gives per-pixel depth sorting, one consistent scale and light direction, real shadows, smooth turning in every direction and clothing that is simply part of the mesh. The trade-off is that we maintain the renderer. (The first build was also made in a workspace that could not download packages; the reasons above are why it should stay.)
+
+There are therefore no image sprite sheets: textures are painted in code at load into a 36-layer texture array, which is the atlas.
+
+## Layout
+| Path | Responsibility |
+|---|---|
+| `src/core` | Math, seeded random numbers, noise |
+| `src/data` | Floor plans, neighborhood layout, texture layer names |
+| `src/art` | Textures, furniture, trees, vehicles, the human mesh |
+| `src/render` | GL wrappers, mesh builder, shaders, frame graph |
+| `src/world` | World assembly, buildings, collision and sight, interactions, sky and weather |
+| `src/entities` | Player movement, animation |
+| `src/input`, `src/ui`, `src/audio`, `src/save` | As named |
+| `src/main.ts` | Game states and the frame loop |
+
+The simulation never imports the renderer's GL objects. `new World(null, seed)` runs headless, which is how the tests work and how a server could later.
+
+## Frame
+1. Sun shadow map. 2. World at art resolution into colour, normal/class and depth. 3. Glass. 4. Post: occlusion, outlines, fog, rain, lamp glow, grading. 5. Whole-number upscale, with the sub-pixel camera remainder applied so scrolling is smooth.
+
+Chunks are 16 m and culled per view. All chunks are built at load; streaming is Phase 4.
+
+## Conventions
+- 1 unit is 1 metre, y up, +x runs down-right on screen, +z down-left. Yaw 0 faces +z.
+- House walls lie on whole-metre lines; the sight grid depends on it.
+- Entity ids such as `h2.w4` come from list order in the plan. **Append** doors and windows to a plan; do not reorder them, or old saves will point at the wrong ones.
+- Props authored in `art/` face +z with their origin at the bottom centre.
+
+## Saves
+`SaveGame` carries `version`. To change the format, bump `SAVE_VERSION` and add `migrations[old]`. Never edit an existing migration.
+
+## Adding a house
+Add a plan to `data/plans.ts` and an entry to `HOUSES`. `npm test` fails if any room cannot be reached, a switch is missing, or an outside door is blocked.
