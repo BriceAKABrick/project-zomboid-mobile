@@ -13,7 +13,7 @@ A box is ticked only when the feature works in play, not when it merely has art.
 - [x] Doors, locks, windows (open, smash, climb), light switches, garage doors
 - [x] Saves: three slots, autosave, versioned format
 - [x] Installable, works offline
-- [ ] Vercel deployment verified
+- [x] Vercel deployment (live files match the tested build)
 - [ ] Frame rate verified on real phones
 
 ## Phase 2: Core survival (next)

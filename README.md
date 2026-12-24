@@ -2,6 +2,8 @@
 
 A hardcore isometric zombie survival sandbox for mobile browsers. Single-player, permanent consequences, no timers, no ads, no pay-to-win.
 
+**Play: https://dead-county.vercel.app**
+
 **Status: Phase 1 (playable foundation), v0.1.0.** You can explore one detailed neighborhood. There are no zombies, combat, loot or survival needs yet; those are Phase 2.
 
 ![Orchard Lane](docs/street.png)
@@ -21,7 +23,7 @@ npm test           # headless world, collision and save checks
 
 ## Deploy
 
-Import the repository in Vercel. `vercel.json` already sets the build command and output folder; no environment variables are needed. Every push to `main` then deploys.
+Hosted on Vercel as the `dead-county` project. Every push to `main` deploys to https://dead-county.vercel.app. `vercel.json` sets the build command and output folder; no environment variables are needed.
 
 ## Controls
 
