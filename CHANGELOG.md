@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.0 (2026-12-25)
+Phase 3: survival depth.
+- Ten occupations and 29 traits on a points budget. Each changes numbers the simulation reads, and some change rules: electricians cut house alarms, chefs are never sickened by food.
+- 13 skills from 0 to 10 that grow only by doing the thing. Skill books multiply what you learn, up to level 5.
+- 17 recipes: hot meals, a spear, a nailed bat, a stone axe, boiled bandages, a poultice, a rigged alarm clock.
+- Cooking on a stove or a lit fire. Raw meat, eggs and wild mushrooms can make you ill.
+- Foraging in the woods; a spot runs out for three days.
+- Boards on doors and windows (up to four), prying them off, and sheets that block sight.
+- Eight things to build: wall, door, low barrier, stakes, crate, rain barrel, campfire, bedroll. The dead can beat all of the solid ones down.
+- Furniture can be moved, or taken apart for planks and nails. What was inside goes with it.
+- Cold, wet, warmth from clothes and fires, morale, food poisoning, and cigarettes for smokers.
+- Thrown stones, bottles and alarm clocks draw the dead away.
+- World settings for zombie strength and senses, loot, learning speed, rain and starting supplies, with six presets.
+- Creator tabs for look, job, traits and world. Skills and Make tabs in the bag.
+- 34 new items with drawn icons, four new weapon models, flames, hammering.
+- Fixed: footsteps were silent to zombies in 0.2, although the roadmap said otherwise. Running is now heard at about 9 m, walking at 3 m.
+- Saves are now version 3. Saves from 0.1 and 0.2 still open; those survivors carry on as unemployed with average skills.
+
 ## 0.2.0 (2026-12-24)
 Phase 2: the dead arrive.
 - Zombies with sight, hearing and memory. They wander, gather, investigate noise, hunt, break doors and windows, climb through and drag you down in numbers.

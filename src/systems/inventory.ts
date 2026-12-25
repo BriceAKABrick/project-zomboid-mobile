@@ -15,11 +15,13 @@ export function add(list: Item[], it: Item) {
 export function take(list: Item[], it: Item, n = it.n): Item { if (n >= it.n) { const k = list.indexOf(it); if (k >= 0) list.splice(k, 1); return it; } it.n -= n; return { ...it, n }; }
 export function count(list: Item[], id: string) { return list.reduce((s, i) => s + (i.id === id ? i.n : 0), 0); }
 export function spend(list: Item[], id: string, n: number) { for (const i of [...list]) if (i.id === id && n > 0) { const k = Math.min(n, i.n); i.n -= k; n -= k; if (i.n <= 0) list.splice(list.indexOf(i), 1); } }
+/** Makes an item as if new: full uses, sound condition. */
+export function fresh_(id: string, n = 1, c = 1): Item { const i = make(id, n), d = ITEMS[id]; if (d.weapon) i.c = c; if (d.uses) i.u = d.uses; return i; }
 export function label(i: Item) { const d = def(i); if (d.refill && !i.u) return 'Empty bottle'; return d.name; }
 
 export interface Container { id: string; kind: string; x: number; z: number; cap: number; items: Item[] | null; /** changed since it was generated, so it must be saved */ touched?: boolean; room?: string }
 export const containerName = (c: Container) => CONTAINER_NAME[c.kind] ?? 'Container';
-const CAP: Record<string, number> = { wardrobe: 40, fridge: 40, shed: 60, trunk: 50, floor: 999, corpse: 25, mailbox: 4, nightstand: 8, mirror: 5 };
+const CAP: Record<string, number> = { wardrobe: 40, fridge: 40, shed: 60, trunk: 50, floor: 999, corpse: 25, crate: 50, mailbox: 4, nightstand: 8, mirror: 5 };
 export const capOf = (kind: string) => CAP[kind] ?? 20;
 /** Contents are decided by the world seed and the container id, the first time anybody looks. */
 export function open(c: Container, seed: number, rarity = 1): Item[] {

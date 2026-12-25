@@ -5,7 +5,7 @@ import { WORLD_D, WORLD_W } from '../data/neighborhood';
  * costs no more to steer than a single walker. Doors and windows are portals: passable, but at a price.
  */
 export const NX = WORLD_W * 2 + 1, NZ = WORLD_D * 2 + 1, MAXD = 200;
-export interface Portal { kind: 'door' | 'window'; id: string; cost: () => number }
+export interface Portal { kind: 'door' | 'window' | 'built'; id: string; cost: () => number }
 interface Field { key: number; dist: Uint16Array; stamp: number; ver: number }
 const node = (v: number) => Math.round(v * 2);
 
@@ -13,8 +13,11 @@ export class Nav {
   walk = new Uint8Array(NX * NZ); portal = new Uint16Array(NX * NZ); portals: Portal[] = [{ kind: 'door', id: '', cost: () => 0 }]; private fields: Field[] = []; private clock = 0; private version = 0; private buckets: number[][] = Array.from({ length: 64 }, () => []); built = 0;
   constructor(private col: Collision) {}
   /** Call while door and window colliders are switched off. */
-  bake(r = .22) { for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) this.walk[j * NX + i] = this.col.hit(i / 2, j / 2, r) ? 0 : 1; }
-  addPortal(p: Portal, axis: 'x' | 'z', x: number, z: number, w: number) { const id = this.portals.push(p) - 1, c = axis === 'x' ? x : z; for (let k = Math.ceil((c - w / 2 + .12) * 2); k <= (c + w / 2 - .12) * 2; k++) { const i = axis === 'x' ? k : node(x), j = axis === 'x' ? node(z) : k; this.portal[j * NX + i] = id; } }
+  bake(x0 = 0, z0 = 0, x1 = NX, z1 = NZ, r = .22) { for (let j = Math.max(0, Math.floor(z0 * 2)); j < Math.min(NZ, Math.ceil(z1 * 2) + 1); j++) for (let i = Math.max(0, Math.floor(x0 * 2)); i < Math.min(NX, Math.ceil(x1 * 2) + 1); i++) this.walk[j * NX + i] = this.col.hit(i / 2, j / 2, r) ? 0 : 1; }
+  addPortal(p: Portal, axis: 'x' | 'z', x: number, z: number, w: number, ends = false): number { const id = this.portals.push(p) - 1; this.stamp(id, axis, x, z, w, ends); return id; }
+  stamp(id: number, axis: 'x' | 'z', x: number, z: number, w: number, ends: boolean) { const c = axis === 'x' ? x : z, m = ends ? -.02 : .12; for (let k = Math.ceil((c - w / 2 + m) * 2); k <= (c + w / 2 - m) * 2; k++) { const i = axis === 'x' ? k : node(x), j = axis === 'x' ? node(z) : k, n = j * NX + i; if (ends && this.portal[n]) continue; this.portal[n] = id; } }
+  /** A built piece is gone: free the cells it priced. Neighbours that shared an end are stamped again by the caller. */
+  dropPortal(id: number) { for (let i = 0; i < this.portal.length; i++) if (this.portal[i] === id) this.portal[i] = 0; this.portals[id].cost = () => 0; }
   /** Something opened, closed or broke: paths must be priced again. */
   dirty() { this.version++; }
   private near(x: number, z: number): number { const i = node(x), j = node(z); let best = -1, bd = 1e9; for (let r = 0; r <= 4 && best < 0; r++) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const X = i + a, Z = j + b; if (X < 0 || Z < 0 || X >= NX || Z >= NZ || !this.walk[Z * NX + X]) continue; const d = (X / 2 - x) ** 2 + (Z / 2 - z) ** 2; if (d < bd) { bd = d; best = Z * NX + X; } } return best; }

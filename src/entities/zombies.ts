@@ -7,12 +7,12 @@ import { Rig } from './rig';
 export type ZState = 'idle' | 'wander' | 'hunt' | 'chase' | 'attack' | 'bash' | 'climb' | 'stagger' | 'fall' | 'down' | 'rise' | 'dead';
 export const VARIANTS = 12;
 export type Speed = 'slow' | 'normal' | 'fast';
-export interface ZSettings { count: number; speed: Speed }
+export interface ZSettings { count: number; speed: Speed; strength?: number; senses?: number }
 export interface Z {
   id: number; x: number; z: number; y: number; yaw: number; v: number; hp: number; st: ZState; t: number; speed: number; scale: number; gx: number; gz: number; aware: number; lost: number; think: number; cool: number; kx: number; kz: number; tilt: number; dir: 1 | -1; phase: number; move: number; seed: number; portal: number; hit: boolean; flash: number; alpha: number; moan: number; inside: number; leader: number; rig: Rig; settled: boolean; crossed: { x0: number; z0: number; x1: number; z1: number } | null; heard: number;
 }
 export type ZSave = [number, number, number, number, number, number]; // x z yaw hp variant tilt
-export interface Prey { x: number; z: number; yaw: number; speed: number; sneak: boolean; torch: boolean; dead: boolean; run: boolean }
+export interface Prey { x: number; z: number; yaw: number; speed: number; sneak: boolean; torch: boolean; dead: boolean; run: boolean; /** how easily this survivor is spotted, 1 = average */ seen?: number }
 export interface ZHost { world: World; prey: Prey; dark: number; bite(z: Z, crowd: number): void; sound(kind: 'moan' | 'alert' | 'bash' | 'glass' | 'wood' | 'thud' | 'step' | 'snarl', x: number, z: number, k: number): void; onDeath(z: Z): void }
 const D2 = (a: { x: number; z: number }, x: number, z: number) => Math.hypot(a.x - x, a.z - z);
 export const alive = (z: Z) => z.st !== 'dead';
@@ -25,7 +25,7 @@ export class Horde {
   clear() { this.list = []; this.kills = 0; this.wave = 70; }
   spawn(x: number, z: number, v = (this.r() * VARIANTS) | 0): Z {
     const s = this.r(), base = this.cfg.speed === 'slow' ? .55 : this.cfg.speed === 'fast' ? 2.5 : .82, stage = v % 3;
-    const q: Z = { id: this.next++, x, z, y: 0, yaw: this.r() * 6.28, v, hp: 70 + this.r() * 50 - stage * 8, st: 'idle', t: this.r() * 4, speed: (base + s * s * .75) * (stage === 2 ? .82 : 1), scale: .95 + this.r() * .09, gx: x, gz: z, aware: 0, lost: 0, think: this.r() * .4, cool: 0, kx: 0, kz: 0, tilt: 0, dir: -1, phase: this.r() * 6, move: 0, seed: this.r(), portal: 0, hit: false, flash: 0, alpha: 0, moan: 4 + this.r() * 24, inside: 0, leader: 0, rig: new Rig(), settled: false, crossed: null, heard: 0 };
+    const q: Z = { id: this.next++, x, z, y: 0, yaw: this.r() * 6.28, v, hp: (70 + this.r() * 50 - stage * 8) * (this.cfg.strength ?? 1), st: 'idle', t: this.r() * 4, speed: (base + s * s * .75) * (stage === 2 ? .82 : 1), scale: .95 + this.r() * .09, gx: x, gz: z, aware: 0, lost: 0, think: this.r() * .4, cool: 0, kx: 0, kz: 0, tilt: 0, dir: -1, phase: this.r() * 6, move: 0, seed: this.r(), portal: 0, hit: false, flash: 0, alpha: 0, moan: 4 + this.r() * 24, inside: 0, leader: 0, rig: new Rig(), settled: false, crossed: null, heard: 0 };
     q.rig.setBody(v % 2 ? 'f' : 'm'); this.list.push(q); return q;
   }
   /** First night: scattered through yards and streets, a few shut inside houses, none beside the survivor. */
@@ -37,7 +37,7 @@ export class Horde {
   }
   /** A sound travels; walls muffle it. Everything in earshot comes to look. */
   noise(h: ZHost, x: number, z: number, radius: number) {
-    if (radius <= 0) return; for (const q of this.list) { if (!upright(q) || q.st === 'chase' || q.st === 'attack' || q.st === 'climb') continue; const d = D2(q, x, z); if (d > radius) continue; const muffled = d > 2 && !h.world.col.los(q.x, q.z, x, z) ? .68 : 1; if (d > radius * muffled) continue; const loud = 1 - d / (radius * muffled + .01); if (q.st === 'hunt' && q.heard > loud + .15 && q.t < 6) continue; const j = d * .12; q.gx = clamp(x + (this.r() - .5) * j, 2, WORLD_W - 2); q.gz = clamp(z + (this.r() - .5) * j, 2, WORLD_D - 2); if (q.st !== 'bash') { q.st = 'hunt'; q.t = 0; } q.lost = 0; q.heard = loud; q.aware = Math.max(q.aware, .3); }
+    radius *= this.cfg.senses ?? 1; if (radius <= 0) return; for (const q of this.list) { if (!upright(q) || q.st === 'chase' || q.st === 'attack' || q.st === 'climb') continue; const d = D2(q, x, z); if (d > radius) continue; const muffled = d > 2 && !h.world.col.los(q.x, q.z, x, z) ? .68 : 1; if (d > radius * muffled) continue; const loud = 1 - d / (radius * muffled + .01); if (q.st === 'hunt' && q.heard > loud + .15 && q.t < 6) continue; const j = d * .12; q.gx = clamp(x + (this.r() - .5) * j, 2, WORLD_W - 2); q.gz = clamp(z + (this.r() - .5) * j, 2, WORLD_D - 2); if (q.st !== 'bash') { q.st = 'hunt'; q.t = 0; } q.lost = 0; q.heard = loud; q.aware = Math.max(q.aware, .3); }
   }
   /** Damage, knockback and the chance to go down. */
   strike(h: ZHost, q: Z, dmg: number, dx: number, dz: number, knock: number, down: number): boolean {
@@ -51,7 +51,7 @@ export class Horde {
     const f = Math.sin(q.yaw) * dx + Math.cos(q.yaw) * dz; let d: 1 | -1 = f > 0 ? 1 : -1; const clear = (s: number) => !h.world.col.hit(q.x + Math.sin(q.yaw) * s * 1.35, q.z + Math.cos(q.yaw) * s * 1.35, .18); if (!clear(d) && clear(-d)) d = -d as 1 | -1; q.dir = d; q.st = dead ? 'dead' : 'fall'; q.t = 0; q.settled = false; q.crossed = null; if (dead) h.onDeath(q);
   }
   private sees(h: ZHost, q: Z): number {
-    const p = h.prey; if (p.dead) return 0; const d = D2(q, p.x, p.z), on = q.aware >= 1; let R = 17 - 9.5 * h.dark; if (p.torch) R += 6 * h.dark; if (p.sneak) R *= .5; else if (p.speed < .2) R *= .85; else if (p.run) R *= 1.15; if (on) R = Math.max(R * 1.35, 9); if (d > R) return 0;
+    const p = h.prey; if (p.dead) return 0; const d = D2(q, p.x, p.z), on = q.aware >= 1; let R = 17 - 9.5 * h.dark; if (p.torch) R += 6 * h.dark; if (p.sneak) R *= .5; else if (p.speed < .2) R *= .85; else if (p.run) R *= 1.15; R *= (this.cfg.senses ?? 1) * (p.seen ?? 1); if (on) R = Math.max(R * 1.35, 9); if (d > R) return 0;
     const a = Math.abs(angDiff(q.yaw, Math.atan2(p.x - q.x, p.z - q.z))); if (a > (on ? 2.3 : 1.25) && d > (p.sneak ? .75 : 1.7)) return 0; if (!h.world.col.los(q.x, q.z, p.x, p.z)) return 0; return clamp(1.25 - d / R, .12, 1.25);
   }
   update(dt: number, h: ZHost) {
@@ -111,7 +111,7 @@ export class Horde {
   private open(w: World, x0: number, z0: number, x1: number, z1: number) { const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / .4); for (let i = 1; i < n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; if (!w.nav.walkable(x, z)) return false; const p = w.nav.portalAt(x, z); if (p && !w.opening(p)!.pass) return false; } return true; }
   private bash(q: Z, h: ZHost, far: boolean) {
     const o = h.world.opening(q.portal); if (!o || o.pass || o.climb || far) { q.st = q.aware >= 1 ? 'chase' : 'hunt'; q.t = 0; return; } q.yaw += angDiff(q.yaw, o.axis === 'x' ? (o.z > q.z ? 0 : Math.PI) : o.x > q.x ? Math.PI / 2 : -Math.PI / 2) * .15;
-    if (q.cool <= 0) { q.cool = .95 + q.seed * .6; q.hit = true; const broke = h.world.batter(q.portal, 5 + this.r() * 6 + (this.cfg.speed === 'fast' ? 4 : 0)); h.sound(broke ? (o.kind === 'window' ? 'glass' : 'wood') : 'bash', o.x, o.z, 1); this.noise(h, o.x, o.z, broke ? 16 : 9); }
+    if (q.cool <= 0) { q.cool = .95 + q.seed * .6; q.hit = true; const broke = h.world.batter(q.portal, (5 + this.r() * 6 + (this.cfg.speed === 'fast' ? 4 : 0)) * (this.cfg.strength ?? 1)); h.sound(broke ? (o.kind === 'window' ? 'glass' : 'wood') : 'bash', o.x, o.z, 1); this.noise(h, o.x, o.z, broke ? 16 : 9); }
     if (q.aware < 1 && q.t > 14) { q.st = 'idle'; q.t = 0; }
   }
   // ---------------------------------------------------------------- shamble, lunge, topple

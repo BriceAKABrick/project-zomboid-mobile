@@ -40,7 +40,7 @@ export class Sound {
   click() { this.hit({ f: 2800, q: 5, dur: .025, vol: .2 }); }
   ui() { this.hit({ f: 1200, q: 3, dur: .03, vol: .08 }); }
   /** Everything the dead and the fighting make, placed left to right and by distance. */
-  at(k: 'moan' | 'alert' | 'bash' | 'glass' | 'wood' | 'thud' | 'step' | 'snarl' | 'swing' | 'hit' | 'stab' | 'crack' | 'rip' | 'hurt' | 'load' | 'item' | 'eat' | 'drink' | 'alarm' | 'death', pan: number, v: number) {
+  at(k: 'moan' | 'alert' | 'bash' | 'glass' | 'wood' | 'thud' | 'step' | 'snarl' | 'swing' | 'hit' | 'stab' | 'crack' | 'rip' | 'hurt' | 'load' | 'item' | 'eat' | 'drink' | 'alarm' | 'death' | 'knock' | 'learn', pan: number, v: number) {
     if (v < .01) return; const r = .85 + Math.random() * .3;
     switch (k) {
       case 'moan': { const f = 88 * r, d = 1.1 + Math.random() * .9; this.voice(f, f * (.72 + Math.random() * .5), d, .085 * v, pan, 420 + Math.random() * 260); break; }
@@ -55,6 +55,8 @@ export class Sound {
       case 'rip': this.hit({ f: 2200, f1: 3600, q: .7, dur: .22, vol: .22 * (v || 1), attack: .03 }); break; case 'hurt': this.voice(190 * r, 130, .34, .26, 0, 1400); break; case 'death': this.voice(170, 60, 1.8, .3, 0, 900); break;
       case 'load': this.hit({ f: 2400, q: 6, dur: .03, vol: .3 * v }); this.hit({ f: 1100, q: 5, dur: .04, vol: .28 * v, at: .07 }); break; case 'item': this.hit({ f: 1300 * r, q: .8, dur: .06, vol: .16 * v }); break;
       case 'eat': for (let i = 0; i < 3; i++) this.hit({ f: 1500 * r, q: 1, dur: .07, vol: .14 * v, at: i * .16 }); break; case 'drink': for (let i = 0; i < 3; i++) this.tone({ f: 260, f1: 180, dur: .09, vol: .09 * v, at: i * .2 }); break;
+      case 'knock': this.hit({ f: 980 * r, q: 2.4, dur: .06, vol: .75 * v, pan }); this.hit({ f: 260 * r, type: 'lowpass', dur: .1, vol: .7 * v, pan }); break;
+      case 'learn': this.tone({ f: 392, type: 'triangle', dur: .16, vol: .09 * v }); this.tone({ f: 523, type: 'triangle', dur: .3, vol: .09 * v, at: .13 }); break;
       case 'alarm': this.tone({ f: 1250, type: 'square', dur: .2, vol: .16 * v, pan }); this.tone({ f: 940, type: 'square', dur: .2, vol: .16 * v, at: .24, pan }); break;
     }
   }

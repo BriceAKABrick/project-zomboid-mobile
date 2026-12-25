@@ -10,9 +10,14 @@ import { SAVE_VERSION, Store, type SaveGame } from './save/save';
 import { Sound } from './audio/audio';
 import { actionsNear, type Act } from './world/interact';
 import { DEFAULT_LOOK, humanMesh, humanTexture, randomLook, zombieLook, type Appearance } from './art/human';
-import { Session, type Hooks, type Rules } from './game/session';
+import { Session, DEFAULT_RULES, type Hooks, type Rules } from './game/session';
 import { Horde, VARIANTS, type ZHost } from './entities/zombies';
 import { Fx } from './systems/fx';
+import { model } from './world/built';
+import { FURNITURE } from './art/furniture';
+import { Cat, MeshBuilder } from './render/mesh';
+import { rng } from './core/math';
+import type { Who } from './data/people';
 import { L, type LayerName } from './data/layers';
 import { SPAWN } from './data/neighborhood';
 import { angDiff, clamp, damp } from './core/math';
@@ -24,7 +29,7 @@ class Game implements Host {
   settings: Settings = structuredClone(DEFAULTS); store = new Store(); sound = new Sound(); env = new Environment(SEED);
   mode: Mode = 'title'; player = new Player(); world!: World; r!: Renderer; ui: UI; input: Input;
   session: Session | null = null; private fx!: Fx; private dead: Mesh[] = []; private extras = new Horde(); private dying = 0; private shakeT = 0; private ghost: ZHost | null = null;
-  private body!: Mesh; private cam = { x: 20, y: 1, z: 36, ppm: 34 }; private zoom = 38; private slot = 1; private created = 0; private played = 0; private saveT = 0; private time = 0; private last = 0; private acts: Act[] = []; private place = ''; private fade = 0; private look0: Appearance = { ...DEFAULT_LOOK }; private visKey = ''; private inside = 0; private fpsAcc = 0; private fpsN = 0; private slow = 0; private sight = 0; private saving = false; private look: [number, number] = [0, 0]; private stop = 0; dirty = false; frames = 0;
+  private built!: Mesh; private stirred!: Mesh; private preview!: Mesh; private previewKey = ''; private body!: Mesh; private cam = { x: 20, y: 1, z: 36, ppm: 34 }; private zoom = 38; private slot = 1; private created = 0; private played = 0; private saveT = 0; private time = 0; private last = 0; private acts: Act[] = []; private place = ''; private fade = 0; private look0: Appearance = { ...DEFAULT_LOOK }; private visKey = ''; private inside = 0; private fpsAcc = 0; private fpsN = 0; private slow = 0; private sight = 0; private saving = false; private look: [number, number] = [0, 0]; private stop = 0; dirty = false; frames = 0;
 
   constructor() {
     this.ui = new UI(this);
@@ -35,9 +40,9 @@ class Game implements Host {
     const canvas = document.getElementById('view') as HTMLCanvasElement;
     try { this.r = new Renderer(canvas); this.world = new World(this.r.gl, SEED); } catch (e) { console.error(e); this.ui.fatal(`This device could not set up the 3D view. ${(e as Error).message}`); return; }
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); void this.save().finally(() => location.reload()); });
-    this.body = new Mesh(this.r.gl, undefined, true); this.fx = new Fx(this.r.gl, this.world); this.world.onChange = () => { this.visKey = ''; }; for (let v = 0; v < VARIANTS; v++) this.dead.push(new Mesh(this.r.gl, humanMesh(zombieLook(v), L[`z${v}` as LayerName], null, true))); await this.store.open();
+    this.body = new Mesh(this.r.gl, undefined, true); this.built = new Mesh(this.r.gl, undefined, true); this.stirred = new Mesh(this.r.gl, undefined, true); this.preview = new Mesh(this.r.gl, undefined, true); this.fx = new Fx(this.r.gl, this.world); this.world.onChange = () => { this.visKey = ''; }; for (let v = 0; v < VARIANTS; v++) this.dead.push(new Mesh(this.r.gl, humanMesh(zombieLook(v), L[`z${v}` as LayerName], null, true))); await this.store.open();
     const s = await this.store.get<Settings>('kv', 'settings').catch(() => undefined); if (s) { this.settings = { ...structuredClone(DEFAULTS), ...s }; if (s.lay !== DEFAULTS.lay) { this.settings.layout = {}; this.settings.lay = DEFAULTS.lay; } } this.applySettings(false);
-    this.env.onThunder = d => this.sound.thunder(d); this.player.onStep = (sf, l) => this.sound.step(sf, l);
+    this.env.onThunder = d => this.sound.thunder(d); this.player.onStep = (sf, l) => { this.sound.step(sf, l); this.session?.tread(l > .9 ? 9 : l > .3 ? 3.2 : .8); };
     this.toTitle(); addEventListener('resize', () => this.resize()); this.resize();
     addEventListener('pointerdown', () => this.sound.unlock()); addEventListener('keydown', () => this.sound.unlock());
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.input.reset(); void this.save(); this.sound.suspend(true); } else { this.last = 0; this.sound.suspend(false); } });
@@ -62,18 +67,18 @@ class Game implements Host {
   randomLook() { return randomLook(Math.random); }
   setLook(a: Appearance) { this.look_(a); }
   spin(d: number) { this.player.yaw += d; }
-  begin(name: string, dayLength: number, rules: Rules) {
+  begin(name: string, dayLength: number, rules: Rules, who: Who) {
     this.world.restore(null); this.env = Object.assign(new Environment(SEED + Date.now() % 9973), { onThunder: (d: number) => this.sound.thunder(d) }); this.env.dayLengthMin = dayLength; this.env.snap(); const b = this.world.buildings.find(q => q.def.id === SPAWN.house)!;
-    this.player.load({ name, look: this.look0, x: b.wx(SPAWN.x), z: b.wz(SPAWN.z), yaw: SPAWN.yaw * Math.PI / 180, torch: false, sneak: false }); this.player.y = this.world.col.height(this.player.x, this.player.z); this.created = Date.now(); this.played = 0; this.zoom = 40; this.session = new Session(this.world, this.player, this.env, this.sound, this.fx, this.hooks()); this.session.start(rules, this.look0); this.enter(); void this.save(true);
+    this.player.load({ name, look: this.look0, x: b.wx(SPAWN.x), z: b.wz(SPAWN.z), yaw: SPAWN.yaw * Math.PI / 180, torch: false, sneak: false }); this.player.y = this.world.col.height(this.player.x, this.player.z); this.created = Date.now(); this.played = 0; this.zoom = 40; this.session = new Session(this.world, this.player, this.env, this.sound, this.fx, this.hooks()); this.session.start(rules, this.look0, who); this.enter(); void this.save(true);
     this.ui.intro(['October 9.', 'The sirens stopped sometime this morning.']); this.fullscreen();
   }
   load(slot: number) {
     slot ||= this.slot;
-    void this.store.slots().then(s => { const g = s[slot - 1]; if (!g) return; this.slot = slot; this.world.restore(g.world); this.env = Object.assign(new Environment(g.seed), { onThunder: (d: number) => this.sound.thunder(d) }); this.env.s = { ...g.time }; this.env.dayLengthMin = g.dayLength; this.env.cloud = g.cloud; this.env.rain = g.rain; this.env.fog = g.fog; this.player.load(g.player); this.player.y = this.world.col.height(g.player.x, g.player.z); this.fx.clear(); this.session = new Session(this.world, this.player, this.env, this.sound, this.fx, this.hooks()); if (g.session) this.session.load(g.session); else { this.session.start({ zombies: 60, speed: 'normal', infection: 'all', permadeath: true }, g.player.look); setTimeout(() => this.ui.say('You are not alone out here any more.'), 1500); } this.created = g.created; this.played = g.played; this.zoom = g.zoom; this.enter(); this.fullscreen(); });
+    void this.store.slots().then(s => { const g = s[slot - 1]; if (!g) return; this.slot = slot; this.world.restore(g.world); this.env = Object.assign(new Environment(g.seed), { onThunder: (d: number) => this.sound.thunder(d) }); this.env.s = { ...g.time }; this.env.dayLengthMin = g.dayLength; this.env.cloud = g.cloud; this.env.rain = g.rain; this.env.fog = g.fog; this.player.load(g.player); this.player.y = this.world.col.height(g.player.x, g.player.z); this.fx.clear(); this.session = new Session(this.world, this.player, this.env, this.sound, this.fx, this.hooks()); if (g.session) this.session.load(g.session); else { this.session.start(DEFAULT_RULES, g.player.look); setTimeout(() => this.ui.say('You are not alone out here any more.'), 1500); } this.created = g.created; this.played = g.played; this.zoom = g.zoom; this.enter(); this.fullscreen(); });
   }
   private enter() { this.mode = 'play'; this.dying = 0; this.fade = 0; this.saveT = 0; this.place = ''; this.visKey = ''; this.input.reset(); this.cam.x = this.player.x; this.cam.z = this.player.z; this.cam.y = this.player.y + .9; this.cam.ppm = this.zoom; this.ui.closeScreen(); this.ui.play(true); }
   private fullscreen() { if (!matchMedia('(pointer:coarse)').matches || document.fullscreenElement) return; const o = screen.orientation as ScreenOrientation & { lock?: (s: string) => Promise<void> }; void document.documentElement.requestFullscreen?.().then(() => o?.lock?.('landscape')).catch(() => {}); }
-  pause() { if (this.mode !== 'play' || this.session?.over) return; if (this.session) { this.session.attackHeld = false; this.session.wake(); } this.mode = 'paused'; this.input.reset(); void this.save(true); this.ui.play(false); this.ui.pauseMenu(`${this.player.name}, day ${this.env.day}, ${this.env.clock()}. Progress saved.`); }
+  pause() { if (this.mode !== 'play' || this.session?.over) return; if (this.session) { this.session.attackHeld = false; this.session.wake(); this.session.make.cancel(); } this.mode = 'paused'; this.input.reset(); void this.save(true); this.ui.play(false); this.ui.pauseMenu(`${this.player.name}, day ${this.env.day}, ${this.env.clock()}. Progress saved.`); }
   resume() { this.mode = 'play'; this.last = 0; this.ui.closeScreen(); this.ui.play(true); }
   quit() { if (this.mode === 'dead') { this.toTitle(); return; } void this.save(true).then(() => this.toTitle()); }
   slots() { return this.store.slots(); }
@@ -88,7 +93,7 @@ class Game implements Host {
 
   // ---------------------------------------------------------------- input
   blip() { this.sound.ui(); }
-  attack(down: boolean) { const s = this.session; if (!s || this.mode !== 'play') return; s.attackHeld = down; if (down) s.attack(true); }
+  attack(down: boolean) { const s = this.session; if (!s || this.mode !== 'play') return; if (s.make.placing) { if (down) s.make.place(); return; } s.attackHeld = down; if (down) s.attack(true); }
   shove() { if (this.mode === 'play') this.session?.shove(); }
   aim() { const s = this.session; if (s && this.mode === 'play') s.aim = !s.aim; }
   bag(id?: string) { const s = this.session; if (!s || s.over || s.asleep || this.mode !== 'play') return; if (this.ui.pack.open && !id) { this.ui.pack.close(); return; } this.ui.openBag(s, id ? s.near().find(c => c.id === id) : undefined); }
@@ -99,11 +104,11 @@ class Game implements Host {
     const [px, py] = this.proj(p.x, p.y + .9, p.z), d = screenToWorldDir(x - px, -(y - py)); if (b === 0) { const hit = this.near().map(a => ({ a, d: Math.hypot(this.proj(a.x, a.y, a.z)[0] - x, this.proj(a.x, a.y, a.z)[1] - y) })).filter(o => o.d < 30).sort((q, w) => q.d - w.d)[0]; if (hit && !s.target) { hit.a.run(); return; } p.yaw += angDiff(p.yaw, Math.atan2(d[0], d[1])); this.attack(true); } else if (s.attackHeld && !p.fighting) p.yaw += angDiff(p.yaw, Math.atan2(d[0], d[1]));
   }
   act(i: number) { if (this.mode === 'play') { this.acts = this.near(); this.acts[i]?.run(); } }
-  private near() { return actionsNear({ session: this.session!, bag: id => this.bag(id), world: this.world, player: this.player, sound: this.sound, say: s => this.ui.say(s), buzz: ms => { if (this.settings.vibrate) navigator.vibrate?.(ms); }, changed: () => { this.dirty = true; this.visKey = ''; } }); }
+  private near() { return actionsNear({ session: this.session!, bag: id => this.bag(id), cook: () => { if (!this.session!.over) this.ui.openBag(this.session!, undefined, 'make', 'Cooking'); }, world: this.world, player: this.player, sound: this.sound, say: s => this.ui.say(s), buzz: ms => { if (this.settings.vibrate) navigator.vibrate?.(ms); }, changed: () => { this.dirty = true; this.visKey = ''; } }); }
   run() { this.player.run = !this.player.run; if (this.player.run) { this.player.sneak = false; if (this.session) { this.session.aim = false; if (!this.session.body.canSprint) { this.player.run = false; this.ui.say('Too winded to run.'); } } } }
   sneak() { this.player.sneak = !this.player.sneak; if (this.player.sneak) this.player.run = false; }
   torch() { this.player.torch = !this.player.torch; this.sound.click(); }
-  private key(k: string) { if (k === 'escape') { if (this.ui.pack.open) this.ui.pack.close(); else if (this.mode === 'play') this.pause(); else if (this.mode === 'paused') this.resume(); return; } if (this.mode !== 'play') return; if (k === 'e') this.act(0); else if (k === 'q') this.act(1); else if (k === 'f') this.torch(); else if (k === 'c') this.sneak(); else if (k === 'v') this.shove(); else if (k === 'r') this.session?.reload(); else if (k === 'tab' || k === 'i') this.bag(); else if (k === ' ') this.attack(true); else if (k >= '1' && k <= '4') this.wield(Number(k) - 1); }
+  private key(k: string) { if (k === 'escape') { if (this.session?.make.placing) this.session.make.cancel(); else if (this.ui.pack.open) this.ui.pack.close(); else if (this.mode === 'play') this.pause(); else if (this.mode === 'paused') this.resume(); return; } if (this.mode !== 'play') return; if (k === 'e') this.act(0); else if (k === 'q') this.act(1); else if (k === 'f') this.torch(); else if (k === 'c') this.sneak(); else if (k === 'v') this.shove(); else if (k === 'r') { if (this.session?.make.placing) this.session.make.rotate(); else this.session?.reload(); } else if (k === 'tab' || k === 'i') this.bag(); else if (k === ' ') this.attack(true); else if (k >= '1' && k <= '4') this.wield(Number(k) - 1); }
   /** Tapping a door, window or switch uses it if it is in reach. */
   private tap(sx: number, sy: number) {
     if (this.session?.asleep) { this.session.wake('You force yourself awake.'); return; } const k = this.cam.ppm * this.r.scale / Math.min(4, devicePixelRatio || 1), hit = (x: number, y: number, z: number) => { const [a, b] = this.proj(x, y, z); return Math.hypot(a - sx, b - sy); };
@@ -129,11 +134,19 @@ class Game implements Host {
     this.inside = damp(this.inside, inB ? 1 : 0, 9, dt); this.fade = S?.asleep ? damp(this.fade, .1, 2, dt) : Math.min(1, this.fade + dt * .9); this.sight = playing ? 1 : 0;
     if (playing) { const k = `${p.x.toFixed(2)},${p.z.toFixed(2)}`; if (k !== this.visKey) { this.visKey = k; w.col.visibility(p.x, p.z, w.vis); } } else w.vis.fill(99);
     this.sound.update(dt, { wind: e.wind, rain: e.rain, dark: e.dark, inside: !!inB, quiet: false });
+    if (w.built.dirty) { w.built.dirty = false; this.built.set(w.built.mesh(false)); } if (w.built.stir) { w.built.stir = false; this.stirred.set(w.built.mesh(true)); }
+    const pl = S?.make.placing ?? null, pk = pl ? `${pl.x},${pl.z},${pl.yaw.toFixed(2)},${pl.ok},${pl.busy}` : ''; if (pk !== this.previewKey) { this.previewKey = pk; this.preview.set(this.ghostMesh(pl)); }
     const show = this.mode !== 'title';
     const horde = S ? S.horde.list : this.mode === 'title' ? this.extras.list : [], R = (this.r.w / 2 + this.r.h) / this.cam.ppm + 2, skins: FrameInput['skins'] = show ? [{ mesh: this.body, bones: p.anim.bones, inside: !!inB, x: p.x, z: p.z }] : []; for (const z of horde) if (z.alpha > .02 && Math.abs(z.x - this.cam.x) + Math.abs(z.z - this.cam.z) < R * 1.5) skins.push({ mesh: this.dead[z.v], bones: z.rig.bones, inside: !!w.buildingAt(z.x, z.z), x: z.x, z: z.z, alpha: z.alpha, flash: z.flash }); const lamps = w.lights(this.time, e.dark, 1); if (this.fx.light) { const l = this.fx.light; lamps.push({ x: l.x, y: l.y, z: l.z, r: 9, color: [2.7, 2, 1.05], ...(inB ? { room: inB.rooms.get(inB.roomAt(p.x, p.z))!.box } : {}) }); } const low = S && !S.over ? clamp((45 - S.body.s.hp) / 45, 0, 1) : S?.over ? 1 : 0;
-    const f: FrameInput = { fx: this.fx.meshes, hurt: clamp((S?.hurt ?? 0) * .6 + low * (.5 + .12 * Math.sin(this.time * 5)), 0, 1), chunks: w.chunks, buildings: w.views, skins, lights: lamps, sky: e.sky(), cam, player: show ? { x: p.x, y: p.y, z: p.z, inside: this.inside } : { x: -200, y: 0, z: -200, inside: 0 }, vis: w.vis, flash: { x: Math.sin(p.yaw), z: Math.cos(p.yaw), k: show && p.torch ? (inB ? .3 : .12) + (inB ? .7 : .88) * e.dark : 0 }, time: this.time, wind: e.wind, wet: e.s.wet, rain: e.rain, fog: e.fog, lightning: e.flash, sight: this.sight, fade: this.fade };
+    const f: FrameInput = { cast: [this.built, this.stirred], fx: pl ? [...this.fx.meshes, this.preview] : this.fx.meshes, hurt: clamp((S?.hurt ?? 0) * .6 + low * (.5 + .12 * Math.sin(this.time * 5)), 0, 1), chunks: w.chunks, buildings: w.views, skins, lights: lamps, sky: this.eyes(e.sky()), cam, player: show ? { x: p.x, y: p.y, z: p.z, inside: this.inside } : { x: -200, y: 0, z: -200, inside: 0 }, vis: w.vis, flash: { x: Math.sin(p.yaw), z: Math.cos(p.yaw), k: show && p.torch ? (inB ? .3 : .12) + (inB ? .7 : .88) * e.dark : 0 }, time: this.time, wind: e.wind, wet: e.s.wet, rain: e.rain, fog: e.fog, lightning: e.flash, sight: this.sight, fade: this.fade };
     this.r.render(f);
   }
+  /** What is about to be placed, with its footprint marked green where it fits and red where it does not. */
+  private ghostMesh(pl: NonNullable<Session['make']['placing']> | null): MeshBuilder {
+    const b = new MeshBuilder(); if (!pl) return b; const y = this.world.col.height(pl.x, pl.z), c = pl.ok || pl.busy ? 0x7ac05a : 0xd0452e, d = pl.plan ?? FURNITURE[pl.piece!.kind]; b.interior = !!this.world.buildingAt(pl.x, pl.z); b.cat = Cat.Prop;
+    b.at(pl.x, y, pl.z, pl.yaw * 180 / Math.PI, () => { if (pl.plan) model(b, pl.plan.id, { t: 0 }, c); else FURNITURE[pl.piece!.kind].build(b, rng(pl.piece!.seed), pl.piece!.tint); const w = d.w / 2 + .06, h = d.d / 2 + .06, e = .035; for (const [x0, z0, x1, z1] of [[-w, -h, w, -h + e], [-w, h - e, w, h], [-w, -h, -w + e, h], [w - e, -h, w, h]]) b.box(x0, .05, z0, x1, .085, z1, L.plain, { tint: c, glow: .55 }); }); return b;
+  }
+  private eyes(s: FrameInput['sky']): FrameInput['sky'] { if (!this.session?.skills.mods.night) return s; const k = 1 + s.night * .7; return { ...s, sky: s.sky.map(v => v * k) as typeof s.sky, ambIn: s.ambIn.map(v => v * k) as typeof s.ambIn, bounce: s.bounce.map(v => v * k) as typeof s.bounce }; }
   private idle = 0;
 }
 const g = new Game();

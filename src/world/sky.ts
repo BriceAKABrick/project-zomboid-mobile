@@ -13,7 +13,7 @@ const SUNRISE = 6.9, SUNSET = 18.6;
 /** Clock, weather and the light they produce. */
 export class Environment {
   s: TimeState = { minutes: START_MIN, weather: 'clear', next: START_MIN + 420, wet: .12, roll: 0 };
-  cloud = 0; rain = 0; fog = 0; wind = .35; flash = 0; dayLengthMin = 60; private flashT = 6; onThunder: (d: number) => void = () => {};
+  cloud = 0; rain = 0; fog = 0; wind = .35; flash = 0; dayLengthMin = 60; /** 1 = normal; higher brings more rain */ freq = 1; private flashT = 6; onThunder: (d: number) => void = () => {};
   constructor(private seed: number) {}
   get day() { return Math.floor(this.s.minutes / 1440) + 1; }
   get hour() { return (this.s.minutes % 1440) / 60; }
@@ -23,7 +23,7 @@ export class Environment {
   update(dt: number, advance: boolean) {
     if (advance) this.s.minutes += (dt * 1440) / (this.dayLengthMin * 60);
     if (this.s.minutes >= this.s.next) {
-      this.s.roll++; const r = rng(this.seed * 31 + this.s.roll * 977), v = r(), c = this.s.weather;
+      this.s.roll++; const r = rng(this.seed * 31 + this.s.roll * 977), v = Math.pow(r(), 1 / this.freq), c = this.s.weather;
       this.s.weather = c === 'storm' ? 'rain' : c === 'rain' ? (v < .4 ? 'storm' : 'overcast') : v < .36 ? 'clear' : v < .62 ? 'overcast' : v < .82 ? 'rain' : 'fog';
       this.s.next = this.s.minutes + (this.s.weather === 'clear' ? 360 : 150) + r() * 300;
     }
@@ -33,6 +33,8 @@ export class Environment {
     this.flash = Math.max(0, this.flash - dt * 3.4);
     if (this.s.weather === 'storm' && this.rain > .6) { this.flashT -= dt; if (this.flashT < 0) { this.flash = .8 + Math.random() * .4; this.flashT = 5 + Math.random() * 14; this.onThunder(.4 + Math.random() * 2.2); } }
   }
+  /** Air temperature outdoors in Celsius. October, and slowly getting colder. */
+  get temp() { return 9.5 + 6 * Math.cos(((this.hour - 15) / 24) * Math.PI * 2) - this.cloud * 1.5 - this.rain * 2 - Math.min(8, (this.day - 1) * .2); }
   private dawnMist() { const h = this.hour; return .28 * smooth(4.5, 6.5, h) * (1 - smooth(7.6, 9.5, h)); }
   /** 0 = noon, 1 = deep night. */
   get dark() { const h = this.hour; return clamp(1 - smooth(6.1, 7.7, h) + smooth(17.7, 19.4, h) + this.cloud * .12, 0, 1); }

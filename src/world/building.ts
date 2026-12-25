@@ -11,11 +11,13 @@ export interface Style { siding: LayerName; tint: number; trim: number; roof: nu
 export interface HouseDef { id: string; plan: string; x: number; z: number; rot?: 0 | 180; mirror?: boolean; style: Style; seed: number; address: string; boarded?: boolean; mess?: number; unlocked?: string[]; lights?: string; tvOn?: boolean; skip?: string[]; extra?: [string, number, number, number, number?][] }
 
 export type Axis = 'x' | 'z'; // direction the wall runs
-export interface Door { id: string; b: number; kind: DoorKind; axis: Axis; x: number; z: number; w: number; open: boolean; locked: boolean; t: number; swing: number; hinge: number; col: number; hp: number; shake: number }
-export interface Window_ { id: string; b: number; axis: Axis; x: number; z: number; w: number; state: 'closed' | 'open' | 'broken' | 'cleared' | 'boarded'; hp: number; locked: boolean; t: number; out: number; col: number }
+export interface Door { id: string; b: number; kind: DoorKind; axis: Axis; x: number; z: number; w: number; open: boolean; locked: boolean; t: number; swing: number; hinge: number; col: number; hp: number; shake: number; bar: number; barHp: number; barSide: number }
+export interface Window_ { id: string; b: number; axis: Axis; x: number; z: number; w: number; state: 'closed' | 'open' | 'broken' | 'cleared' | 'boarded'; hp: number; bar: number; barHp: number; barSide: number; sheet: boolean; shake: number; locked: boolean; t: number; out: number; col: number }
 export interface Switch_ { id: string; b: number; room: string; x: number; z: number; nx: number; nz: number; on: boolean }
 export interface Room { key: string; name: string; box: [number, number, number, number]; area: number }
 export interface Fixture { id: string; kind: string; x: number; z: number; yaw: number; room: string; hw: number; hd: number }
+/** One movable piece of furniture. `home` is where the plan put it. */
+export interface Piece { id: string; b: number; kind: string; x: number; z: number; yaw: number; tint: number; seed: number; col: number; gone: boolean; home: [number, number, number]; fix: Fixture | null }
 export const doorHP = (k: DoorKind) => (k === 'garage' ? 320 : k === 'int' ? 48 : 95);
 const STORES = new Set(['fridge', 'counter', 'uppers', 'drawers', 'sink', 'stove', 'nightstand', 'dresser', 'wardrobe', 'desk', 'bookshelf', 'vanity', 'mirror', 'washer', 'dryer', 'workbench', 'shelf', 'box']);
 interface Opening { axis: Axis; line: number; c: number; w: number; y0: number; y1: number; door?: Door; win?: Window_ }
@@ -23,7 +25,7 @@ interface Opening { axis: Axis; line: number; c: number; w: number; y0: number; 
 /** One house: turns a data plan into walls, roof, furniture, openings and colliders. */
 export class Building {
   W: number; D: number; plan: Plan; grid: string[][]; doors: Door[] = []; windows: Window_[] = []; switches: Switch_[] = []; rooms = new Map<string, Room>(); lamps: { x: number; y: number; z: number; r: number; room: string }[] = [];
-  stores: Fixture[] = []; beds: Fixture[] = []; taps: Fixture[] = [];
+  pieces: Piece[] = []; stores: Fixture[] = []; beds: Fixture[] = []; taps: Fixture[] = [];
   solid = new MeshBuilder(); roof = new MeshBuilder(); private ops: Opening[] = [];
   private mx: boolean; private mz: boolean;
 
@@ -60,13 +62,13 @@ export class Building {
       const x = p.axis === 'x' ? p.c : p.line, z = p.axis === 'x' ? p.line : p.c;
       const ext = d.k === 'front' || d.k === 'back' || d.k === 'garage';
       const roll = r();
-      const door: Door = { id, b: this.index, kind: d.k, axis: p.axis, x, z, w, open: d.k === 'arch' || (d.k === 'int' && roll < 0.45), locked: ext && !(this.def.unlocked ?? []).includes(d.k) && (d.k === 'garage' ? false : roll < 0.7), t: 0, swing: ext ? -p.out : r() < 0.5 ? 1 : -1, hinge: r() < 0.5 ? 1 : -1, col: -1, hp: doorHP(d.k), shake: 0 };
+      const door: Door = { id, b: this.index, kind: d.k, axis: p.axis, x, z, w, open: d.k === 'arch' || (d.k === 'int' && roll < 0.45), locked: ext && !(this.def.unlocked ?? []).includes(d.k) && (d.k === 'garage' ? false : roll < 0.7), t: 0, swing: ext ? -p.out : r() < 0.5 ? 1 : -1, hinge: r() < 0.5 ? 1 : -1, col: -1, hp: doorHP(d.k), shake: 0, bar: 0, barHp: 0, barSide: 1 };
       door.t = door.open ? 1 : 0;
       this.ops.push({ axis: p.axis, line: p.line, c: p.c, w, y0: 0, y1: d.k === 'garage' ? BASE + 2.15 : HEAD, door }); if (d.k !== 'arch') this.doors.push(door);
     });
     this.plan.windows.forEach((d, i) => {
       const n = d.w ?? 1, p = this.place(d.x, d.z, d.s, n), w = n > 1 ? 1.62 : 0.86, roll = r();
-      const win: Window_ = { id: `${this.def.id}.w${i}`, b: this.index, axis: p.axis, x: p.axis === 'x' ? p.c : p.line, z: p.axis === 'x' ? p.line : p.c, w, state: this.def.boarded && roll < 0.75 ? 'boarded' : roll > 0.93 ? 'broken' : 'closed', locked: roll < 0.6, t: 0, out: p.out, col: -1, hp: 18 }; if (win.state === 'boarded') win.hp = 90;
+      const win: Window_ = { id: `${this.def.id}.w${i}`, b: this.index, axis: p.axis, x: p.axis === 'x' ? p.c : p.line, z: p.axis === 'x' ? p.line : p.c, w, state: this.def.boarded && roll < 0.75 ? 'boarded' : roll > 0.93 ? 'broken' : 'closed', locked: roll < 0.6, t: 0, out: p.out, col: -1, hp: 18, bar: 0, barHp: 0, barSide: 1, sheet: false, shake: 0 }; if (win.state === 'boarded') win.hp = 90;
       this.windows.push(win); this.ops.push({ axis: p.axis, line: p.line, c: p.c, w, y0: SILL, y1: HEAD, win });
     });
   }
@@ -196,12 +198,10 @@ export class Building {
       const def = FURNITURE[name]; if (!def) throw new Error('unknown prop ' + name);
       let px = x, pz = z; const g = 0.115;
       if (snapped) { if (deg === 0) pz += def.d / 2 + g; else if (deg === 180) pz -= def.d / 2 + g; else if (deg === 90) px += def.d / 2 + g; else px -= def.d / 2 + g; }
-      const X = this.wx(px), Z = this.wz(pz), a = this.wdeg(deg), t = tint ?? (def.tint ? def.tint[(r() * def.tint.length) | 0] : 0xffffff);
-      const mounted = def.solid === false && (name === 'uppers' || name === 'mirror');
-      b.cat = mounted ? (Math.abs(Math.sin((a * Math.PI) / 180)) > 0.5 ? Cat.WallX : Cat.WallZ) : Cat.Prop; b.occluder = !!def.tall;
-      b.at(X, BASE, Z, a, () => def.build(b, r, t)); b.occluder = false; b.cat = Cat.Prop;
-      if (def.solid !== false) this.col.obb(X, Z, def.w / 2 - 0.02, def.d / 2 - 0.02, (a * Math.PI) / 180, def.h > 1.2 ? 2 : def.h);
-      { const f: Fixture = { id: `${this.def.id}.c${this.stores.length}`, kind: name, x: X, z: Z, yaw: (a * Math.PI) / 180, room: this.roomAt(X, Z), hw: def.w / 2, hd: def.d / 2 }; if (STORES.has(name)) this.stores.push(f); if (name === 'bed1' || name === 'bed2') this.beds.push(f); if (name === 'sink' || name === 'vanity' || name === 'tub') this.taps.push(f); }
+      const X = this.wx(px), Z = this.wz(pz), a = (this.wdeg(deg) * Math.PI) / 180, t = tint ?? (def.tint ? def.tint[(r() * def.tint.length) | 0] : 0xffffff), n = this.pieces.length;
+      const f: Fixture = { id: `${this.def.id}.c${this.stores.length}`, kind: name, x: X, z: Z, yaw: a, room: this.roomAt(X, Z), hw: def.w / 2, hd: def.d / 2 }, store = STORES.has(name), bed = name === 'bed1' || name === 'bed2', tap = name === 'sink' || name === 'vanity' || name === 'tub';
+      const p: Piece = { id: `${this.def.id}.f${n}`, b: this.index, kind: name, x: X, z: Z, yaw: a, tint: t, seed: this.def.seed * 131 + n * 17, col: -1, gone: false, home: [X, Z, a], fix: store || bed || tap ? f : null }; this.pieces.push(p); if (def.solid !== false) p.col = this.collide(p);
+      if (store) this.stores.push(f); if (bed) this.beds.push(f); if (tap) this.taps.push(f);
       if (def.light && def.light.k) this.lamps.push({ x: X, y: BASE + def.light.y, z: Z, r: def.light.r, room: this.roomAt(X, Z) });
     };
     const skip = this.def.skip ?? [];
@@ -221,6 +221,13 @@ export class Building {
     if (mess > 0) b.with({ cat: Cat.Decal, interior: true }, () => { for (let i = 0; i < mess * 9; i++) { const x = this.def.x + .7 + r() * (this.W - 1.4), z = this.def.z + .7 + r() * (this.D - 1.4), q = [[64, 64, 128, 128], [64, 64, 128, 128], [0, 0, 64, 64], [64, 0, 128, 64]][(r() * (mess > .6 ? 4 : 2)) | 0] as [number, number, number, number]; const s = .75; if (this.roomAt(x - s, z - s) === this.roomAt(x + s, z + s) && this.roomAt(x + s, z - s) === this.roomAt(x - s, z + s)) b.top(x - s, z - s, x + s, z + s, BASE + .024 + i * .0007, L.decalB, q); } });
     b.interior = false; b.cat = Cat.Prop;
   }
+  private collide(p: Piece) { const def = FURNITURE[p.kind]; return this.col.obb(p.x, p.z, def.w / 2 - 0.02, def.d / 2 - 0.02, p.yaw, def.h > 1.2 ? 2 : def.h); }
+  /** Puts a piece somewhere else, or takes it out of the world. */
+  shift(p: Piece, x: number, z: number, yaw: number, gone = false) { if (p.col >= 0) this.col.enable(p.col, false); Object.assign(p, { x, z, yaw, gone }); if (p.fix) Object.assign(p.fix, { x: gone ? -99 : x, z, yaw, room: this.roomAt(x, z) === ' ' ? '' : this.roomAt(x, z) }); if (!gone && FURNITURE[p.kind].solid !== false) p.col = this.collide(p); }
+  get shuffled() { return this.pieces.filter(p => p.gone || p.x !== p.home[0] || p.z !== p.home[1] || p.yaw !== p.home[2]); }
+  buildFurniture(): MeshBuilder {
+    const b = new MeshBuilder(); for (const p of this.pieces) if (!p.gone) { const def = FURNITURE[p.kind], mounted = p.kind === 'uppers' || p.kind === 'mirror', out = this.roomAt(p.x, p.z) === ' '; b.interior = !out; b.cat = mounted ? (Math.abs(Math.sin(p.yaw)) > 0.5 ? Cat.WallX : Cat.WallZ) : Cat.Prop; b.occluder = !!def.tall; b.at(p.x, out ? this.col.height(p.x, p.z) : BASE, p.z, (p.yaw * 180) / Math.PI, () => def.build(b, rng(p.seed), p.tint)); } return b;
+  }
   private placeSwitches() {
     const seen = new Set<string>(), on = this.def.lights ?? '', b = this.solid;
     for (const o of this.ops) if (o.door && o.door.kind !== 'garage') for (const side of [-1, 1]) {
@@ -238,11 +245,13 @@ export class Building {
   /** Door leaves and window sashes; rebuilt whenever one of them moves. */
   buildDynamic(): { dyn: MeshBuilder; glass: MeshBuilder } {
     const b = new MeshBuilder(), g = new MeshBuilder(), S = this.def.style;
+    const planks = (o: { bar: number; barHp: number; shake: number }, axis: Axis, x: number, z: number, w: number, y0: number, side: number) => { const inn = this.roomAt(axis === 'x' ? x : x + side * .4, axis === 'x' ? z + side * .4 : z) !== ' '; b.with({ cat: axis === 'x' ? Cat.WallZ : Cat.WallX, interior: inn }, () => b.at(x, BASE, z, axis === 'x' ? 0 : 90, () => { for (let i = 0; i < o.bar; i++) { const s = ((i * 7919 + Math.round(x * 3)) % 5 - 2) * .035, y = y0 + i * .36, zz = side * (inn ? .21 : .15) + (o.shake > 0 ? Math.sin(o.shake * 60 + i) * .02 : 0), W = w / 2 + .17; b.quad([-W, y + s, zz], [W, y - s, zz], [W, y + .2 - s, zz], [-W, y + .2 + s, zz], [0, 0, side], [0, .05, W / 2, .05, W / 2, 0, 0, 0], L.grain, { tint: [0xc09a68, 0xa8845a, 0xd0ac78, 0xb48e5e][i % 4] }); b.box(-W, y + .015, Math.min(zz, zz - side * .035), W, y + .185, Math.max(zz, zz - side * .035), L.grain, { tint: 0x8a6c48 }); } })); };
     for (const d of this.doors) {
       const out = d.kind !== 'int'; b.cat = d.axis === 'x' ? Cat.WallZ : Cat.WallX; b.interior = !out;
       if (d.hp <= 0) { // kicked off its hinges and lying in the hall
         b.cat = Cat.Prop; if (d.kind !== 'garage') b.at(d.x, BASE, d.z, d.axis === 'x' ? (d.swing > 0 ? 6 : 186) : d.swing > 0 ? 96 : 276, () => { const art = d.kind === 'front' ? ART.door : d.kind === 'back' ? ART.doorGlass : ART.doorInt, tint = out ? S.door : 0xe6dcc4; b.box(-.44, .02, .12, .44, .06, 2.1, L.grain, { tint: shade(tint, .8) }); b.top(-.44, .12, .44, 2.1, .063, L.art, [...art], { tint: shade(tint, .92) }); }); continue;
       }
+      if (d.bar) planks(d, d.axis, d.x, d.z, d.w, .5, d.barSide);
       if (d.kind === 'garage') {
         const h = 2.15 - 1.95 * d.t; b.at(d.x, 0, d.z, d.axis === 'x' ? (d.swing < 0 ? 0 : 180) : 90, () => { b.box(-d.w / 2, BASE + 2.15 - h, -.03, d.w / 2, BASE + 2.15, .04, L.corrug, { tint: shade(S.trim, .98) }); b.box(-.15, BASE + 2.15 - h + .12, .04, .15, BASE + 2.15 - h + .16, .07, L.metal, { tint: 0x55544f }); }); continue;
       }
@@ -257,8 +266,9 @@ export class Building {
       });
     }
     for (const w of this.windows) {
+      if (w.bar) planks(w, w.axis, w.x, w.z, w.w, .92, w.barSide); if (w.sheet) b.with({ cat: w.axis === 'x' ? Cat.WallZ : Cat.WallX, interior: true }, () => { const s = -w.out, W = w.w / 2 + .1; b.at(w.x, SILL - .2, w.z, w.axis === 'x' ? 0 : 90, () => { for (let i = 0; i < 6; i++) { const z = s * (.115 + (i & 1) * .025), a = -W + (i * W) / 3; b.box(a, 0, Math.min(z, z + s * .012), a + W / 3, HEAD - SILL + .26, Math.max(z, z + s * .012), L.fabric, { tint: i & 1 ? 0xdcd4c0 : 0xc4bca6 }); } }); });
       b.cat = w.axis === 'x' ? Cat.WallZ : Cat.WallX; b.interior = false; g.cat = 7;
-      const H = HEAD - SILL, W = w.w, half = H / 2, on = this.windowLit(w), glow = on ? 0.55 : 0, k = 0xe6b56a;
+      const H = HEAD - SILL, W = w.w, half = H / 2, on = !w.sheet && this.windowLit(w), glow = on ? 0.55 : 0, k = 0xe6b56a;
       const yaw = w.axis === 'x' ? (w.out > 0 ? 0 : 180) : w.out > 0 ? 90 : 270;
       b.at(w.x, SILL, w.z, yaw, () => {
         const f = .045, sash = (y: number, z: number) => { for (const [x0, x1, y0, y1] of [[-W / 2, W / 2, y, y + f], [-W / 2, W / 2, y + half - f, y + half], [-W / 2, -W / 2 + f, y, y + half], [W / 2 - f, W / 2, y, y + half]]) b.box(x0, y0, z - .02, x1, y1, z + .02, L.grain, { tint: 0xe8e4d6 }); if (W > 1) b.box(-.025, y, z - .02, .025, y + half, z + .02, L.grain, { tint: 0xe8e4d6 }); };

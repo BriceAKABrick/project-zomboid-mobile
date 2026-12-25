@@ -16,10 +16,10 @@ A box is ticked only when the feature works in play, not when it merely has art.
 - [x] Vercel deployment (live files match the tested build)
 - [x] Frame rate on a real phone: 120 fps on a Galaxy S26 Ultra at High (v0.1, before zombies)
 
-## Phase 2: Core survival (current)
+## Phase 2: Core survival (done, awaiting play feedback)
 - [x] Zombies: sight, hearing, last-known position, wandering, grouping, migration, 12 looks in three stages of decay
 - [x] They path through houses, beat down doors, break windows and climb in
-- [x] Noise: steps, doors, glass, fights, gunshots, house alarms
+- [x] Noise: steps (since 0.3), doors, glass, fights, gunshots, house alarms
 - [x] Combat: shove, stomp, 11 melee weapons, revolver and shotgun, stamina, durability, stealth kills, reloading
 - [x] 16 body parts; scratches, deep cuts, bites and glass cuts; bleeding, festering, infection, bandaging, disinfecting, pills
 - [x] Hunger, thirst, fatigue, sleep, panic, pain, sickness, carrying weight
@@ -30,8 +30,22 @@ A box is ticked only when the feature works in play, not when it merely has art.
 - [ ] Balance pass from real play
 - [ ] Fractures and burns (nothing causes them yet)
 
-## Phase 3: Survival depth
-Occupations, traits, skills that improve with use, crafting, cooking, barricading, base building, body temperature, full sandbox presets. (Appearance, weather and the first world settings already exist.)
+## Phase 3: Survival depth (current)
+- [x] Character creation with ten occupations and traits that change play
+- [x] 13 skills that improve with use; skill books
+- [x] Crafting, improvised weapons, tool repair
+- [x] Cooking and food poisoning
+- [x] Foraging
+- [x] Barricades on doors and windows; sheets
+- [x] Base building: walls, doors, barriers, stakes, storage, rain barrel, campfire, bedroll
+- [x] Moving furniture and taking it apart; all of it saved
+- [x] Body temperature, wetness, morale
+- [x] World settings and six presets
+- [ ] Balance pass from real play
+- [ ] Skills that need Phase 4 systems: mechanics, electrical, metalworking, farming, fishing
+- [ ] World settings that need Phase 4 systems: starting season, power and water shutoff, vehicles
+- [ ] Heat exhaustion (it is October; nothing gets hot enough yet)
+- [ ] Building upstairs, roofs or on other floors
 
 ## Phase 4: Expanded world
 Chunk streaming, downtown, vehicles, farming, power and water failure, seasons, radio.

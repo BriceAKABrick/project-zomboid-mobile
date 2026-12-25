@@ -12,9 +12,9 @@
 
 **Getting in.** Outside doors are often locked. From inside they unlock. A window may be latched; smashing always works and is always loud. Beds and counters under a sill can be scrambled over, wardrobes cannot.
 
-**Light and sight.** Places behind walls are dimmed: remembered, not seen. Phase 2 uses the same sight map to hide zombies.
+**Light and sight.** Places behind walls are dimmed: remembered, not seen. The same sight map hides zombies.
 
-**Movement.** Sneak 1.05 m/s, walk 2.15, sprint 4.7. Each step already reports surface and loudness for the coming noise model.
+**Movement.** Sneak 1.05 m/s, walk 2.15, sprint 4.7. The dead hear a sprint at about 9 m, a walk at 3 m and a sneak at under 1 m, before skills and traits.
 
 **Time.** A day lasts 30 minutes, 1 hour or 2 hours of real time. Play starts at 3:40 PM so the first night arrives early.
 
@@ -25,5 +25,11 @@
 **Wounds.** By default a scratch carries a 7% chance of infection, a deep cut 25% and a bite 100%. Infection shows no sign for about half a day, then kills in roughly 58 game hours. Antibiotics cure festering wounds, never bites. World settings can limit infection to bites or turn it off.
 
 **Needs.** About 33 game hours without water, 74 without food.
+
+**People.** Jobs give skills and one perk; traits trade against each other for points. Skills change damage, speed, noise, yield and what you can build. Nothing is learned from a menu: only by doing, helped by books.
+
+**A base** is never finished. Boards buy time, not safety: four of them take about twenty blows. Building is loud, so the work that protects you also calls them. Furniture is the main source of wood, so every wall costs somebody's bookshelf.
+
+**Cold and mood.** October nights drop to about 3 C. Rain soaks cloth, wet cloth steals heat, and cold hands swing weakly and shoot badly. Morale follows circumstances: hunger, pain, wet and cold pull it down; hot food, books and fires bring it back. Low morale slows learning and recovery.
 
 **Bodies** hold what people carried. Old ones are cleared once there are more than 70.

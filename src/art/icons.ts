@@ -1,11 +1,12 @@
 import { ITEMS, ITEM_IDS } from '../data/items';
+import { PLAN } from '../data/craft';
 import { Tex, hex } from './textures';
 /** Item pixel icons: rasterised from the drawing programs in data/items.ts, then lit from the top left and outlined. */
 const S = 24, cache = new Map<string, Uint8ClampedArray>();
 export function iconPixels(id: string): Uint8ClampedArray {
   const hit = cache.get(id); if (hit) return hit;
   const d = new Uint8ClampedArray(S * S * 4), put = (x: number, y: number, c: number[]) => { x |= 0; y |= 0; if (x < 1 || y < 1 || x > 22 || y > 22) return; const i = (y * S + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; };
-  for (const op of ITEMS[id].icon.split('|')) {
+  for (const op of (ITEMS[id] ?? PLAN[id]).icon.split('|')) {
     const p = op.split(' '), c = hex(parseInt(p[p.length - 1], 16)), n = p.slice(1, -1).map(Number);
     if (p[0] === 'r') for (let y = 0; y < n[3]; y++) for (let x = 0; x < n[2]; x++) put(n[0] + x, n[1] + y, c);
     if (p[0] === 'e') for (let y = -n[3]; y <= n[3]; y++) for (let x = -n[2]; x <= n[2]; x++) if ((x / (n[2] + .4)) ** 2 + (y / (n[3] + .4)) ** 2 <= 1) put(n[0] + x, n[1] + y, c);

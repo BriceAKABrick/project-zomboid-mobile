@@ -7,7 +7,7 @@ export type ActKind = 'reach' | 'smash' | 'climb' | 'swing' | 'chop' | 'stab' | 
 export type Action = { kind: ActKind; t: number; dur: number } | null;
 /** What the hands are busy with during a timed task. */
 export type Busy = 'eat' | 'hands' | 'reload' | 'sleep' | null;
-const LONG = new Set<MeshKind>(['bat', 'club', 'plank', 'shotgun', 'axe', 'crowbar']);
+const LONG = new Set<MeshKind>(['bat', 'club', 'plank', 'shotgun', 'axe', 'crowbar', 'spear', 'nailbat', 'stoneaxe']);
 /**
  * Procedural full-body animation. Phase advances with distance travelled, so feet never skate, and the pelvis is
  * solved from the lowest foot, so the survivor is always standing on the ground.

@@ -4,8 +4,9 @@ A hardcore isometric zombie survival sandbox for mobile browsers. Single-player,
 
 **Play: https://dead-county.vercel.app**
 
-**Status: Phase 2 (core survival), v0.2.0.** One detailed neighborhood with zombies, melee and firearms, injuries and infection, 159 searchable containers, hunger, thirst, sleep and permanent death. Occupations, skills, crafting and base building are Phase 3.
+**Status: Phase 3 (survival depth), v0.3.0.** One detailed neighborhood with zombies, combat, injuries and infection, ten occupations, 29 traits, 13 skills that grow with use, crafting, cooking, foraging, barricades, base building, movable furniture, cold, rain, morale and six world presets. Vehicles, farming, power and water failure and a larger map are Phase 4.
 
+![A camp on Orchard Lane at dusk](docs/camp.png)
 ![A crowd on Orchard Lane](docs/horde.png)
 ![Orchard Lane](docs/street.png)
 ![Inside at night](docs/night.png)
@@ -17,7 +18,7 @@ npm install
 npm run dev        # http://localhost:5173, rebuilds on save
 npm run build      # production build in dist/
 npm run typecheck
-npm test           # headless world, AI, combat, injury, loot and save checks
+npm test           # headless world, AI, combat, crafting, building and save checks
 ```
 
 `tests/play.e2e.mjs` plays the production build with real touch input. It needs Playwright, which is not a listed dependency so that deploys stay small: `npm i --no-save playwright && npx playwright install chromium && node tests/play.e2e.mjs`.
@@ -35,7 +36,8 @@ Hosted on Vercel as the `dead-county` project. Every push to `main` deploys to h
 | Shove / aim / reload | Round buttons; an empty gun reloads itself on attack | V / right mouse / R |
 | Interact | Yellow button, or tap the object | E (Q for the second action) |
 | Weapons | Hotbar at the bottom | 1 to 4 |
-| Inventory and body | Bag button; drag items between panes | Tab or I |
+| Build / rotate / cancel | Yellow button and the two beside it while placing | Left click / R / Esc |
+| Bag, body, skills, making | Bag button; drag items between panes | Tab or I |
 | Sprint / sneak / flashlight | Round buttons | Shift / C / F |
 | Zoom | Pinch | Mouse wheel |
 | Menu | Top right | Esc |

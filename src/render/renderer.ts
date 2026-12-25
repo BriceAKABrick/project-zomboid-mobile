@@ -8,11 +8,11 @@ import { iconPage } from '../art/icons';
 import { humanTexture, zombieLook } from '../art/human';
 
 export interface Light { x: number; y: number; z: number; r: number; color: V3; room?: [number, number, number, number] }
-export interface BuildingView { solid: Mesh; roof: Mesh; dyn: Mesh; glass: Mesh; roofFade: number; cut: number }
+export interface BuildingView { solid: Mesh; furn: Mesh; roof: Mesh; dyn: Mesh; glass: Mesh; roofFade: number; cut: number }
 export interface SkinView { mesh: Mesh; bones: Float32Array; inside: boolean; x: number; z: number; alpha?: number; flash?: number }
 export interface Sky { sunDir: V3; sunCol: V3; sky: V3; bounce: V3; ambIn: V3; fogCol: V3; night: number }
 export interface FrameInput {
-  chunks: Mesh[]; fx: Mesh[]; hurt: number; buildings: BuildingView[]; skins: SkinView[]; lights: Light[]; sky: Sky;
+  chunks: Mesh[]; fx: Mesh[]; /** built structures: drawn and casting shadows */ cast: Mesh[]; hurt: number; buildings: BuildingView[]; skins: SkinView[]; lights: Light[]; sky: Sky;
   cam: { x: number; y: number; z: number; ppm: number };
   player: { x: number; y: number; z: number; inside: number };
   vis: Float32Array; flash: { x: number; z: number; k: number };
@@ -129,8 +129,8 @@ export class Renderer {
       gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
       const near = (b: Bounds) => b.x1 > fr.cam.x - ext - 8 && b.x0 < fr.cam.x + ext + 8 && b.z1 > fr.cam.z - ext - 8 && b.z0 < fr.cam.z + ext + 8;
       const p = this.dw.use(); p.m('uVP', sunVP).f('uTime', fr.time).f('uWind', fr.wind).i('uTex', 0);
-      for (const m of fr.chunks) if (near(m.bounds)) draw(m);
-      for (const b of fr.buildings) if (near(b.roof.bounds)) { draw(b.solid); draw(b.roof); draw(b.dyn); }
+      for (const m of fr.chunks) if (near(m.bounds)) draw(m); for (const m of fr.cast) draw(m);
+      for (const b of fr.buildings) if (near(b.roof.bounds)) { draw(b.solid); draw(b.furn); draw(b.roof); draw(b.dyn); }
       const q = this.ds.use(); q.m('uVP', sunVP).i('uTex', 0);
       for (const s of fr.skins) if ((s.alpha ?? 1) > .5 && Math.abs(s.x - fr.cam.x) + Math.abs(s.z - fr.cam.z) < ext * 1.5) { gl.uniformMatrix4fv(q.u('uB'), false, s.bones); draw(s.mesh); }
       gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -166,10 +166,10 @@ export class Renderer {
     const wp = common(this.world);
     const vis = fr.buildings.filter(b => Renderer.inView(b.roof.bounds, cvx, cvy, hw, hh));
     gl.disable(gl.CULL_FACE);
-    for (const b of vis) { wp.f('uCut', b.cut).f('uRoof', b.roofFade); draw(b.solid); draw(b.dyn); if (b.roofFade > 0.02) draw(b.roof); }
+    for (const b of vis) { wp.f('uCut', b.cut).f('uRoof', b.roofFade); draw(b.solid); draw(b.furn); draw(b.dyn); if (b.roofFade > 0.02) draw(b.roof); }
     gl.enable(gl.CULL_FACE); wp.f('uCut', 0).f('uRoof', 1);
     for (const m of fr.chunks) if (Renderer.inView(m.bounds, cvx, cvy, hw, hh)) draw(m);
-    for (const m of fr.fx) draw(m);
+    for (const m of fr.cast) draw(m); for (const m of fr.fx) draw(m);
     // glass
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboGlass); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.disable(gl.CULL_FACE);
     for (const b of vis) { wp.f('uCut', b.cut).f('uRoof', b.roofFade); draw(b.glass); }
@@ -181,7 +181,7 @@ export class Renderer {
     this.post.use().i('uCol', 3).i('uNrm', 4).i('uDep', 5).f('uRes', w, h).f('uPPM', ppm).f('uFar', FAR).f('uTime', fr.time).f('uFog', fr.fog).f('uRain', fr.rain)
       .f('uFlashL', fr.lightning * 0.55).f('uNight', fr.sky.night).f('uFade', fr.fade).f('uHurt', fr.hurt).f('uAO', this.quality === 'low' ? 0 : 1).v3('uR', CAM_R).v3('uU', CAM_U).v3('uFw', CAM_F).v3('uEye', eye).v3('uFogCol', fr.sky.fogCol).v3('uPlayer', [fr.player.x, fr.player.y, fr.player.z]);
     const halo = lights.filter(l => !l.room).slice(0, 8), HP = new Float32Array(24), HC = new Float32Array(24); // soft bloom around lamps outdoors
-    halo.forEach((l, i) => { HP.set([w / 2 + (viewX(l.x, l.z) - cvx) * ppm, h / 2 + (viewY(l.x, l.y + .3, l.z) - cvy) * ppm, l.r * .17 * ppm], i * 3); const m = Math.max(...l.color); HC.set(l.color.map(v => v / Math.max(1, m)), i * 3); });
+    halo.forEach((l, i) => { HP.set([w / 2 + (viewX(l.x, l.z) - cvx) * ppm, h / 2 + (viewY(l.x, l.y + (l.y < 1 ? .05 : .3), l.z) - cvy) * ppm, l.r * .17 * ppm], i * 3); const m = Math.max(...l.color); HC.set(l.color.map(v => v / Math.max(1, m)), i * 3); });
     gl.uniform3fv(this.post.u('uHP'), HP); gl.uniform3fv(this.post.u('uHC'), HC); this.post.i('uHN', halo.length);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     // ---- integer upscale
