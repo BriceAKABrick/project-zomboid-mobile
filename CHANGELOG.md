@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0 (2026-12-25)
+Phase 4: the county opens up.
+- **Main Street.** The road east now goes somewhere: gas station, market, hardware store, sheriff's station, clinic, diner, fire station and a wrecking yard. Every building can be entered and searched, and each holds what it should.
+- **Cars.** 26 vehicles, 20 of which could run. Keys are in the ignition, in a drawer of the nearest building, or gone. Fuel, battery, engine, tires and windows each wear, break and can be fixed. Wrecks give parts. Driving is loud, hitting things hurts, and zombies break the windows if you sit still.
+- **Power and water fail**, by default within two weeks. With them go lamps, stoves, taps, refrigerators, gas pumps and heating.
+- **Generators** power houses within 5 m, drink gasoline and can be heard from 19 m. Fireplaces now burn wood.
+- **Food spoils**, more slowly in the cold or a working refrigerator. Rotten food can make you ill and cannot be cooked.
+- **Seasons.** Start in any of them. Temperature, day length, leaves and grass follow the calendar; snow falls, settles and melts. Hard frost slows the dead.
+- **Farming.** Dig a plot, plant carrots, cabbages, tomatoes, corn or potatoes, water them, and beat the frost.
+- **The county goes on without you:** radio broadcasts with a forecast, herds walking the road, distant gunfire, weeds through the asphalt, shops with less in them each week.
+- A map that fills in where you have been. New skills: mechanics, electrical, farming. 25 new items.
+- Each new game now shuffles what is in every container. Until now every game had the same loot.
+- **Faster hordes.** Path-finding is limited to one search per frame. With 360 zombies on the build machine, the worst frame fell from about 170 ms to about 10 ms.
+- Saves are now version 4. Saves from 0.1, 0.2 and 0.3 still open: the old block is as you left it, Main Street is new, and the power starts failing from today.
+
 ## 0.3.0 (2026-12-25)
 Phase 3: survival depth.
 - Ten occupations and 29 traits on a points budget. Each changes numbers the simulation reads, and some change rules: electricians cut house alarms, chefs are never sickened by food.

@@ -3,8 +3,9 @@
 ## Untested
 - **A full horde on a real phone.** v0.1 ran at 120 fps on a Galaxy S26 Ultra. Since v0.2 the worst case draws about three times as many triangles.
 - **iPhone Safari** has not been tried on a device.
-- **Sound by ear.** Sounds run without errors, but nobody has reported on the mix.
-- **Balance** comes from automated tests, not from people. Learning speed, material counts and cold are first guesses.
+- **Main Street on a real phone.** It draws up to about 320k triangles without zombies on the build machine.
+- **Sound by ear.** The engine, horn, generator and helicopter are new. Sounds run without errors, but nobody has reported on the mix.
+- **Balance** comes from automated tests, not from people. Learning speed, material counts, cold, fuel use, crop times and when the power fails are first guesses.
 
 ## Open
 - Trees on the camera side can cover parts of south backyards; only a window around the survivor is cleared.
@@ -16,5 +17,10 @@
 - You cannot attack your own walls. Take them down from Make, Nearby.
 - Nothing burns: a campfire beside a wooden wall is safe.
 - Keepsakes have no use.
-- Food does not spoil, and power and water never fail (Phase 4).
-- Cars can be searched but not driven (Phase 4).
+- You cannot shoot or use the trunk from the driver's seat.
+- Cars drive over bushes, picket fences do stop them, and they do not damage walls you built.
+- Loose props (carts, bins) do not move when hit by a car.
+- A generator indoors is simply refused; there are no fumes to model.
+- The fire station has no engine in its bay.
+- Weeds appear in stages (days 10, 25 and 50), not gradually.
+- Zombies outside about 100 m have no path to you and will not come until something draws them closer.

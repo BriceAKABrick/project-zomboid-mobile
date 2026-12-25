@@ -1,10 +1,11 @@
 import type { InfectionRule } from '../systems/body';
 import type { Speed } from '../entities/zombies';
-/** Skills. Only ones that change something in play today are listed; more arrive with vehicles, power and farming. */
+/** Skills. Only ones that change something in play today are listed. */
 export const SKILLS = {
   strength: ['Strength', 'Carry more, hit harder'], fitness: ['Fitness', 'Tire slower, recover faster'], sprint: ['Sprinting', 'Run faster for longer'], sneak: ['Sneaking', 'Quieter steps, harder to spot'],
   blunt: ['Blunt weapons', 'Damage, speed and knockdowns'], blade: ['Blades', 'Damage, speed and critical hits'], aim: ['Aiming', 'Hit more often with guns'], reload: ['Reloading', 'Load faster'], upkeep: ['Maintenance', 'Weapons last longer, better repairs'],
   carpentry: ['Carpentry', 'Stronger, faster building; unlocks plans'], cooking: ['Cooking', 'Meals fill you more; unlocks dishes'], aid: ['First aid', 'Faster, cleaner treatment'], forage: ['Foraging', 'Find more in the woods'],
+  mechanics: ['Mechanics', 'Repair cars, hotwire, waste less'], electrical: ['Electrical', 'Generators, hotwiring, radios'], farming: ['Farming', 'Bigger harvests, hardier crops'],
 } as const;
 export type Skill = keyof typeof SKILLS;
 export const SKILL_IDS = Object.keys(SKILLS) as Skill[];
@@ -21,12 +22,12 @@ export const JOBS: Record<string, Job> = {
   none: { name: 'Unemployed', pts: 8, about: 'No training, no baggage. Points to spend elsewhere.', perk: '', skills: {}, kit: [] },
   police: { name: 'Police officer', pts: 0, about: 'Trained to stay calm with a gun in hand.', perk: 'Steadier aim', skills: { aim: 3, reload: 2, sprint: 1 }, mods: { steady: 1.12, panic: .8 }, kit: [] },
   fire: { name: 'Firefighter', pts: 0, about: 'Strong, fit, used to breaking doors.', perk: 'Carries 3 kg more', skills: { strength: 1, fitness: 1, blade: 2, sprint: 1 }, mods: { carry: 3 }, kit: [], look: { top: 2, topColor: 3 } },
-  mechanic: { name: 'Mechanic', pts: 2, about: 'Keeps things working past their time.', perk: 'Weapons wear 25% slower', skills: { upkeep: 4, blunt: 1 }, kit: ['wrench'], look: { top: 2, topColor: 5 } },
+  mechanic: { name: 'Mechanic', pts: 2, about: 'Keeps things working past their time.', perk: 'Weapons wear 25% slower', skills: { mechanics: 5, upkeep: 3, blunt: 1 }, kit: ['wrench', 'parts'], look: { top: 2, topColor: 5 } },
   carpenter: { name: 'Carpenter', pts: 0, about: 'Every house on the block is raw material.', perk: 'Builds 25% faster', skills: { carpentry: 4, blunt: 1 }, mods: { build: 1.25 }, kit: ['hammer'] },
-  farmer: { name: 'Farmer', pts: 2, about: 'Early mornings, long days, knows what grows.', perk: 'Finds food outdoors', skills: { forage: 3, strength: 1, fitness: 1 }, kit: [], look: { top: 0, topColor: 1, hat: 1 } },
+  farmer: { name: 'Farmer', pts: 2, about: 'Early mornings, long days, knows what grows.', perk: 'Finds food outdoors', skills: { farming: 5, forage: 2, strength: 1, fitness: 1 }, kit: ['seedCarrot', 'seedCabbage'], look: { top: 0, topColor: 1, hat: 1 } },
   doctor: { name: 'Doctor', pts: 0, about: 'Knows exactly how bad it is.', perk: 'Wounds heal 20% faster', skills: { aid: 5, blade: 1 }, mods: { heal: 1.2 }, kit: ['bandage', 'bandage'] },
   builder: { name: 'Construction worker', pts: 1, about: 'Hammer, nails, thick arms.', perk: 'Starts with nails', skills: { carpentry: 2, strength: 1, blunt: 2 }, kit: ['nails'], look: { top: 2, topColor: 3, hat: 1 } },
-  electrician: { name: 'Electrician', pts: 2, about: 'Alarm systems were half the job.', perk: 'Never sets off house alarms', skills: { upkeep: 2, carpentry: 1 }, mods: { alarm: true }, kit: ['driver', 'tape'] },
+  electrician: { name: 'Electrician', pts: 2, about: 'Alarm systems were half the job.', perk: 'Never sets off house alarms', skills: { electrical: 5, upkeep: 1, carpentry: 1 }, mods: { alarm: true }, kit: ['driver', 'tape'] },
   chef: { name: 'Chef', pts: 2, about: 'Good with heat and better with knives.', perk: 'Never sickened by food', skills: { cooking: 5, blade: 2 }, mods: { gut: true }, kit: ['knife'] },
 };
 export interface Trait { name: string; pts: number; about: string; skills?: Partial<Record<Skill, number>>; mods?: Partial<Mods>; not?: string }
@@ -48,13 +49,13 @@ export const pointsLeft = (w: Who) => (JOBS[w.job]?.pts ?? 0) + w.traits.reduce(
 export function startLevels(w: Who): Record<Skill, number> { const o = Object.fromEntries(SKILL_IDS.map(s => [s, s === 'strength' || s === 'fitness' ? 3 : 0])) as Record<Skill, number>; for (const src of [JOBS[w.job], ...w.traits.map(t => TRAITS[t])]) for (const [k, v] of Object.entries(src?.skills ?? {})) o[k as Skill] = Math.max(0, Math.min(MAX_LEVEL, o[k as Skill] + v!)); return o; }
 export function modsOf(w: Who): Mods { const m = { ...BASE_MODS }; for (const src of [JOBS[w.job], ...w.traits.map(t => TRAITS[t])]) for (const [k, v] of Object.entries(src?.mods ?? {})) { const key = k as keyof Mods; if (typeof v === 'boolean') (m[key] as boolean) = v; else if (key === 'turn' || key === 'hear' || key === 'night') (m[key] as number) += v as number; else if (key === 'carry') m.carry = (m.carry === 1 ? 0 : m.carry) + (v as number); else (m[key] as number) *= v as number; } if (m.carry === 1) m.carry = 0; return m; }
 
-export interface Rules { zombies: number; speed: Speed; strength: number; senses: number; infection: InfectionRule; loot: number; xp: number; weather: number; kit: boolean; permadeath: boolean }
-export const DEFAULT_RULES: Rules = { zombies: 60, speed: 'normal', strength: 1, senses: 1, infection: 'all', loot: 1, xp: 1, weather: 1, kit: false, permadeath: true };
+export interface Rules { zombies: number; speed: Speed; strength: number; senses: number; infection: InfectionRule; loot: number; xp: number; weather: number; kit: boolean; permadeath: boolean; /** power and water last up to this many days; -1 keeps them on */ grid: number; season: 'spring' | 'summer' | 'autumn' | 'winter'; /** share of cars that still run, and how much is in the tank */ cars: number }
+export const DEFAULT_RULES: Rules = { zombies: 60, speed: 'normal', strength: 1, senses: 1, infection: 'all', loot: 1, xp: 1, weather: 1, kit: false, permadeath: true, grid: 14, season: 'autumn', cars: 1 };
 export const PRESETS: { name: string; about: string; rules: Rules }[] = [
-  { name: 'First steps', about: 'Few, slow, half blind. Dying is not the end.', rules: { zombies: 25, speed: 'slow', strength: .7, senses: .7, infection: 'bites', loot: 1.6, xp: 1.5, weather: .6, kit: true, permadeath: false } },
+  { name: 'First steps', about: 'Few, slow, half blind. Dying is not the end.', rules: { ...DEFAULT_RULES, grid: 30, season: 'spring', cars: 1.6, zombies: 25, speed: 'slow', strength: .7, senses: .7, infection: 'bites', loot: 1.6, xp: 1.5, weather: .6, kit: true, permadeath: false } },
   { name: 'Survivor', about: 'How it is meant to be played.', rules: DEFAULT_RULES },
-  { name: 'Lean year', about: 'A normal horde and very little left to find.', rules: { ...DEFAULT_RULES, loot: .5, weather: 1.5 } },
-  { name: 'Hardcore', about: 'Twice the dead, sharper senses, thinner shelves.', rules: { ...DEFAULT_RULES, zombies: 120, senses: 1.25, loot: .7, xp: .8 } },
-  { name: 'No hope', about: 'Two hundred sprinters. You will not see morning.', rules: { ...DEFAULT_RULES, zombies: 200, speed: 'fast', strength: 1.4, senses: 1.3, loot: .5, xp: .7, weather: 1.5 } },
-  { name: 'Empty county', about: 'Nobody left at all. Build in peace.', rules: { ...DEFAULT_RULES, zombies: 0, permadeath: false } },
+  { name: 'Lean year', about: 'A normal horde and very little left to find.', rules: { ...DEFAULT_RULES, loot: .5, weather: 1.5, cars: .5 } },
+  { name: 'Hardcore', about: 'Twice the dead, sharper senses, thinner shelves.', rules: { ...DEFAULT_RULES, zombies: 120, senses: 1.25, loot: .7, xp: .8, grid: 7 } },
+  { name: 'No hope', about: 'Two hundred sprinters. You will not see morning.', rules: { ...DEFAULT_RULES, zombies: 200, speed: 'fast', strength: 1.4, senses: 1.3, loot: .5, xp: .7, weather: 1.5, grid: 0, season: 'winter', cars: .5 } },
+  { name: 'Empty county', about: 'Nobody left at all. Build in peace.', rules: { ...DEFAULT_RULES, zombies: 0, permadeath: false, grid: 30, season: 'spring' } },
 ];

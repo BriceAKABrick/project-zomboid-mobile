@@ -19,7 +19,7 @@ export interface Fixture { id: string; kind: string; x: number; z: number; yaw: 
 /** One movable piece of furniture. `home` is where the plan put it. */
 export interface Piece { id: string; b: number; kind: string; x: number; z: number; yaw: number; tint: number; seed: number; col: number; gone: boolean; home: [number, number, number]; fix: Fixture | null }
 export const doorHP = (k: DoorKind) => (k === 'garage' ? 320 : k === 'int' ? 48 : 95);
-const STORES = new Set(['fridge', 'counter', 'uppers', 'drawers', 'sink', 'stove', 'nightstand', 'dresser', 'wardrobe', 'desk', 'bookshelf', 'vanity', 'mirror', 'washer', 'dryer', 'workbench', 'shelf', 'box']);
+const STORES = new Set(['fridge', 'counter', 'uppers', 'drawers', 'sink', 'stove', 'nightstand', 'dresser', 'wardrobe', 'desk', 'bookshelf', 'vanity', 'mirror', 'washer', 'dryer', 'workbench', 'shelf', 'box', 'gondola', 'gondolaT', 'cooler', 'register', 'produce', 'pallet', 'toolrack', 'autoshelf', 'seedrack', 'lumber', 'locker', 'firelocker', 'armory', 'filing', 'medcab', 'pharmacy', 'vending']);
 interface Opening { axis: Axis; line: number; c: number; w: number; y0: number; y1: number; door?: Door; win?: Window_ }
 
 /** One house: turns a data plan into walls, roof, furniture, openings and colliders. */
@@ -131,7 +131,7 @@ export class Building {
         if (o.y0) { part(a - c - 0.03, d + c + 0.03, o.y0 - 0.05, o.y0, side, out ? 0.08 : 0.06, tint); }
         if (o.win && !out && o.win.state !== 'boarded') { // curtains
           const room = o.axis === 'x' ? this.roomAt(o.c, o.line + side * 0.5) : this.roomAt(o.line + side * 0.5, o.c);
-          if (!'GTW '.includes(room)) { const ct = [0xb8a078, 0x8a6a5c, 0x8c9a86, 0xc8b898][(this.def.seed + room.charCodeAt(0)) % 4], cw = 0.2; for (const [p, q] of [[a - 0.12, a + cw - 0.06], [d - cw + 0.06, d + 0.12]]) for (let i = 0; i < 4; i++) { const pw = (q - p) / 4; const n0 = o.line + side * (h + 0.04), n1 = o.line + side * (h + 0.07 + (i & 1) * 0.03), lo = Math.min(n0, n1), hi = Math.max(n0, n1), u0 = p + i * pw, u1 = u0 + pw; if (o.axis === 'x') b.box(u0, SILL - 0.25, lo, u1, HEAD + 0.1, hi, L.fabric, { tint: shade(ct, i & 1 ? 1 : 0.85) }); else b.box(lo, SILL - 0.25, u0, hi, HEAD + 0.1, u1, L.fabric, { tint: shade(ct, i & 1 ? 1 : 0.85) }); } }
+          if (this.plan.sign === undefined && !'GTW '.includes(room)) { const ct = [0xb8a078, 0x8a6a5c, 0x8c9a86, 0xc8b898][(this.def.seed + room.charCodeAt(0)) % 4], cw = 0.2; for (const [p, q] of [[a - 0.12, a + cw - 0.06], [d - cw + 0.06, d + 0.12]]) for (let i = 0; i < 4; i++) { const pw = (q - p) / 4; const n0 = o.line + side * (h + 0.04), n1 = o.line + side * (h + 0.07 + (i & 1) * 0.03), lo = Math.min(n0, n1), hi = Math.max(n0, n1), u0 = p + i * pw, u1 = u0 + pw; if (o.axis === 'x') b.box(u0, SILL - 0.25, lo, u1, HEAD + 0.1, hi, L.fabric, { tint: shade(ct, i & 1 ? 1 : 0.85) }); else b.box(lo, SILL - 0.25, u0, hi, HEAD + 0.1, u1, L.fabric, { tint: shade(ct, i & 1 ? 1 : 0.85) }); } }
         }
       }
       b.interior = false;
@@ -149,6 +149,7 @@ export class Building {
 
   private buildRoof() {
     const b = this.roof, S = this.def.style; b.cat = Cat.Roof;
+    if (this.plan.sign !== undefined) { this.flatRoof(this.plan.sign); return; }
     const T = WALL_H - 0.02, O = 0.42, P = 0.44;
     for (const [px0, pz0, px1, pz1, axis] of this.plan.roofs) {
       const x0 = Math.min(this.wx(px0), this.wx(px1)), x1 = Math.max(this.wx(px0), this.wx(px1)), z0 = Math.min(this.wz(pz0), this.wz(pz1)), z1 = Math.max(this.wz(pz0), this.wz(pz1));
@@ -191,6 +192,19 @@ export class Building {
       this.solid.cat = Cat.Prop;
     }
   }
+  /** Shops: a gravel deck behind a parapet, lettering on the front and on the two sides the camera sees. */
+  private flatRoof(row: number) {
+    const b = this.roof, S = this.def.style, x0 = this.def.x - .14, z0 = this.def.z - .14, x1 = this.def.x + this.W + .14, z1 = this.def.z + this.D + .14, y = WALL_H, top = y + .95, t = .24, L_ = L[S.siding], r = rng(this.def.seed + 5), f = this.mz ? -1 : 1, rect: [number, number, number, number] = [0, row * 16, 128, row * 16 + 16];
+    b.box(x0 + t, y, z0 + t, x1 - t, y + .12, z1 - t, L.gravel, { tint: shade(S.roof, 1.5) });
+    for (const [a, c, d, e] of [[x0, z0, x1, z0 + t], [x0, z1 - t, x1, z1], [x0, z0 + t, x0 + t, z1 - t], [x1 - t, z0 + t, x1, z1 - t]]) { b.box(a, y - .04, c, d, top, e, L_, { tint: S.tint }); b.box(a - .03, top, c - .03, d + .03, top + .06, e + .03, L.metal, { tint: S.trim }); }
+    const w = Math.min(7.2, this.W * .62), h = w / 128 * 16 * 1.05, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, sy = y + (top - y) / 2 - h / 2; b.at(cx, sy, f > 0 ? z1 : z0, f > 0 ? 0 : 180, () => { b.cb(0, -.05, .03, w + .12, h + .1, .06, L.metal, { tint: 0x3a3e40 }); b.front(-w / 2, 0, w / 2, h, .065, L.town, rect); });
+    if (f < 0) b.at(cx, sy, z1, 0, () => { b.cb(0, -.05, .03, w + .12, h + .1, .06, L.metal, { tint: 0x3a3e40 }); b.front(-w / 2, 0, w / 2, h, .065, L.town, rect); });
+    const w2 = Math.min(5.6, this.D * .55), h2 = w2 / 8 * 1.05; b.at(x1, y + (top - y) / 2 - h2 / 2, cz, 90, () => { b.cb(0, -.05, .03, w2 + .12, h2 + .1, .06, L.metal, { tint: 0x3a3e40 }); b.front(-w2 / 2, 0, w2 / 2, h2, .065, L.town, rect); });
+    // plant and pipes on the deck
+    for (let i = 0; i < 2 + (this.W > 15 ? 1 : 0); i++) { const X = x0 + 2.4 + (i + r() * .5) * (this.W - 4) / 3, Z = cz + (r() - .5) * this.D * .4; b.cb(X, y + .12, Z, 1.5, .85, 1.1, L.metal, { tint: 0xa8aca8 }); b.cyl(X, Z, y + .97, y + 1.02, .4, .4, 12, L.plain, { tint: 0x3a3e40 }); for (let k = 0; k < 4; k++) b.cb(X, y + .24 + k * .16, Z + .555, 1.3, .06, .01, L.plain, { tint: 0x5a5e5c }); b.cb(X + .95, y + .12, Z, .4, .3, .3, L.metal, { tint: 0x8a8e8c }); }
+    b.cyl(x1 - 1.2, z0 + 1.2, y, y + .7, .08, .08, 7, L.metal, { tint: 0x8a8a84 }); b.cyl(x0 + 1.4, z1 - 1.3, y, y + .5, .16, .16, 9, L.metal, { tint: 0x9a9c98 });
+    b.with({ cat: Cat.Roof }, () => { for (let i = 0; i < 5; i++) { const X = x0 + 1 + r() * (this.W - 2), Z = z0 + 1 + r() * (this.D - 2); b.top(X - 1, Z - 1, X + 1, Z + 1, y + .13 + i * .002, L.decalA, [64, 0, 128, 64]); } });
+  }
   private furnish() {
     const b = this.solid, r = rng(this.def.seed + 99), mess = this.def.mess ?? 0;
     b.interior = true; b.cat = Cat.Prop;
@@ -199,7 +213,7 @@ export class Building {
       let px = x, pz = z; const g = 0.115;
       if (snapped) { if (deg === 0) pz += def.d / 2 + g; else if (deg === 180) pz -= def.d / 2 + g; else if (deg === 90) px += def.d / 2 + g; else px -= def.d / 2 + g; }
       const X = this.wx(px), Z = this.wz(pz), a = (this.wdeg(deg) * Math.PI) / 180, t = tint ?? (def.tint ? def.tint[(r() * def.tint.length) | 0] : 0xffffff), n = this.pieces.length;
-      const f: Fixture = { id: `${this.def.id}.c${this.stores.length}`, kind: name, x: X, z: Z, yaw: a, room: this.roomAt(X, Z), hw: def.w / 2, hd: def.d / 2 }, store = STORES.has(name), bed = name === 'bed1' || name === 'bed2', tap = name === 'sink' || name === 'vanity' || name === 'tub';
+      const f: Fixture = { id: `${this.def.id}.c${this.stores.length}`, kind: name, x: X, z: Z, yaw: a, room: this.roomAt(X, Z), hw: def.w / 2, hd: def.d / 2 }, store = STORES.has(name), bed = name === 'bed1' || name === 'bed2' || name === 'gurney', tap = name === 'sink' || name === 'vanity' || name === 'tub';
       const p: Piece = { id: `${this.def.id}.f${n}`, b: this.index, kind: name, x: X, z: Z, yaw: a, tint: t, seed: this.def.seed * 131 + n * 17, col: -1, gone: false, home: [X, Z, a], fix: store || bed || tap ? f : null }; this.pieces.push(p); if (def.solid !== false) p.col = this.collide(p);
       if (store) this.stores.push(f); if (bed) this.beds.push(f); if (tap) this.taps.push(f);
       if (def.light && def.light.k) this.lamps.push({ x: X, y: BASE + def.light.y, z: Z, r: def.light.r, room: this.roomAt(X, Z) });
@@ -212,7 +226,7 @@ export class Building {
     b.with({ interior: true }, () => { let n = 0; this.grid.forEach((row, j) => row.forEach((k, i) => {
       const X = this.def.x + i + 0.5, Z = this.def.z + j, up = this.grid[j - 1]?.[i] ?? ' ', lf = this.grid[j]?.[i - 1] ?? ' ', yw = 1.42;
       const free = (ax: Axis, q: number, c: number) => !this.ops.some(o => o.axis === ax && Math.abs(o.line - q) < .01 && Math.abs(o.c - c) < o.w / 2 + .45);
-      if ('GTW'.includes(k)) return; const pic = [ART.pic1, ART.pic2, ART.pic3, ART.pic4, ART.clock, ART.poster][(r() * (k === 'C' ? 6 : 5)) | 0], w = (pic[2] - pic[0]) / 32 * .62, h = (pic[3] - pic[1]) / 32 * .62;
+      if ('GTW'.includes(k) || this.plan.sign !== undefined) return; const pic = [ART.pic1, ART.pic2, ART.pic3, ART.pic4, ART.clock, ART.poster][(r() * (k === 'C' ? 6 : 5)) | 0], w = (pic[2] - pic[0]) / 32 * .62, h = (pic[3] - pic[1]) / 32 * .62;
       if (up !== k && free('x', Z, X) && r() < .34 && n < 9) { n++; b.cat = Cat.WallZ; const off = up === ' ' ? .1 : .06; b.at(X, yw, Z + off, 0, () => { b.box(-w, 0, 0, w, h * 2, .03, L.grain, { tint: 0x5a4a3a }); b.front(-w, 0, w, h * 2, .032, L.art, [...pic]); }); }
       else if (lf !== k && free('z', this.def.x + i, Z + .5) && r() < .3 && n < 9) { n++; b.cat = Cat.WallX; const off = lf === ' ' ? .1 : .06; b.at(this.def.x + i + off, yw, Z + .5, 90, () => { b.box(-w, 0, 0, w, h * 2, .03, L.grain, { tint: 0x5a4a3a }); b.front(-w, 0, w, h * 2, .032, L.art, [...pic]); }); }
       b.cat = Cat.Prop;
@@ -283,5 +297,6 @@ export class Building {
     }
     return { dyn: b, glass: g };
   }
-  private windowLit(w: Window_) { const x = w.axis === 'x' ? w.x : w.x - w.out * .5, z = w.axis === 'x' ? w.z - w.out * .5 : w.z, r = this.roomAt(x, z); return this.switches.some(s => s.room === r && s.on) || (this.def.tvOn && r === 'L'); }
+  /** has electricity: the county's or its own */ live = true;
+  private windowLit(w: Window_) { if (!this.live) return false; const x = w.axis === 'x' ? w.x : w.x - w.out * .5, z = w.axis === 'x' ? w.z - w.out * .5 : w.z, r = this.roomAt(x, z); return this.switches.some(s => s.room === r && s.on) || (this.def.tvOn && r === 'L'); }
 }

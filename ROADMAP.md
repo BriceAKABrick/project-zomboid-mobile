@@ -30,7 +30,7 @@ A box is ticked only when the feature works in play, not when it merely has art.
 - [ ] Balance pass from real play
 - [ ] Fractures and burns (nothing causes them yet)
 
-## Phase 3: Survival depth (current)
+## Phase 3: Survival depth (done, awaiting play feedback)
 - [x] Character creation with ten occupations and traits that change play
 - [x] 13 skills that improve with use; skill books
 - [x] Crafting, improvised weapons, tool repair
@@ -42,13 +42,30 @@ A box is ticked only when the feature works in play, not when it merely has art.
 - [x] Body temperature, wetness, morale
 - [x] World settings and six presets
 - [ ] Balance pass from real play
-- [ ] Skills that need Phase 4 systems: mechanics, electrical, metalworking, farming, fishing
-- [ ] World settings that need Phase 4 systems: starting season, power and water shutoff, vehicles
-- [ ] Heat exhaustion (it is October; nothing gets hot enough yet)
+- [ ] Heat exhaustion
 - [ ] Building upstairs, roofs or on other floors
 
-## Phase 4: Expanded world
-Chunk streaming, downtown, vehicles, farming, power and water failure, seasons, radio.
+## Phase 4: Expanded world (current)
+- [x] Map nearly doubled: Main Street with seven enterable buildings, a wrecking yard, parking lots
+- [x] Loot by place: groceries, tools and seeds, auto parts, medicine, armory, turnout gear
+- [x] 26 vehicles: keys, hotwiring, fuel, battery, engine, four tires, windows, trunk, lights, horn, collisions, running things over, repair, siphoning, stripping wrecks
+- [x] Power and water failure, on a schedule you choose; gas pumps that need power
+- [x] Generators, fireplaces, houses that get cold
+- [x] Food spoilage and working refrigerators
+- [x] Seasons: temperature, day length, bare trees, green summers, snow that settles and melts
+- [x] Farming: five crops, water, frost, seeds
+- [x] Radio broadcasts with forecasts and warnings
+- [x] Herds that walk through, distant gunfire and helicopters that move the dead
+- [x] Overgrowth in three stages; shops that empty over time
+- [x] Map that fills in as you explore
+- [x] Mechanics, electrical and farming skills
+- [x] World settings: season, power and water, cars
+- [ ] Frame rate on Main Street verified on a real phone
+- [ ] Balance pass from real play
+- [ ] More places: school, hospital, warehouse, farm, trailer park, highway
+- [ ] Chunk streaming (the whole map still fits in memory; needed before the next enlargement)
+- [ ] Fishing and metalworking
+- [ ] Upper floors
 
 ## Phase 5: Polish
 Art and animation passes, balance, performance, extended playtesting.

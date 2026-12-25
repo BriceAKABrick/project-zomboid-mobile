@@ -8,7 +8,7 @@
 3. *Read the scene, not the HUD.* Light, sound and what you can see carry information before numbers do.
 4. *Made for thumbs.* One contextual button chooses the likeliest action; alternatives sit beside it.
 
-**Setting.** Harlan Mills. Orchard Lane is a single block sealed by roadblocks at each end and woods on every side. Vignettes: a family that never finished packing, a boarded brick ranch with two graves behind it, a wreck still blinking its hazards, a tent pitched behind a house nobody would sleep in.
+**Setting.** Harlan Mills. Orchard Lane runs into Main Street across County Road 9; roadblocks close both ends and woods the rest. Vignettes: a family that never finished packing, a boarded brick ranch with two graves behind it, a wreck still blinking its hazards, a tent pitched behind a house nobody would sleep in.
 
 **Getting in.** Outside doors are often locked. From inside they unlock. A window may be latched; smashing always works and is always loud. Beds and counters under a sill can be scrambled over, wardrobes cannot.
 
@@ -30,6 +30,12 @@
 
 **A base** is never finished. Boards buy time, not safety: four of them take about twenty blows. Building is loud, so the work that protects you also calls them. Furniture is the main source of wood, so every wall costs somebody's bookshelf.
 
-**Cold and mood.** October nights drop to about 3 C. Rain soaks cloth, wet cloth steals heat, and cold hands swing weakly and shoot badly. Morale follows circumstances: hunger, pain, wet and cold pull it down; hot food, books and fires bring it back. Low morale slows learning and recovery.
+**Cold and mood.** October nights drop to about 4 C, January nights to -11. Rain soaks cloth, wet cloth steals heat, and cold hands swing weakly and shoot badly. Morale follows circumstances: hunger, pain, wet and cold pull it down; hot food, books and fires bring it back. Low morale slows learning and recovery.
+
+**Cars** are freedom with a price. The engine is heard at 17 m idling and past 30 m at speed, so arriving anywhere by car means company. Parked with the engine off you are safe for as long as the glass holds. The stick points where you want to go rather than turning a wheel, because a thumb cannot do both.
+
+**When things stop.** The first two weeks are about looting with the lights on. Then the refrigerators warm, the taps cough, and the house that kept you at 17 C is as cold as the yard plus a few degrees. Cans run down, so the garden matters; frost ends the garden, so the cellar of cans matters again. A generator buys one house its old life back and tells the whole street about it.
+
+**The calendar.** Default start is October 8, which puts deep winter around day 80. Day 1 and day 100 should not look, sound or play alike: the light is shorter, the ground is white, the shelves are thin, the weeds are through the road and the radio is a recording.
 
 **Bodies** hold what people carried. Old ones are cleared once there are more than 70.

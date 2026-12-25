@@ -18,8 +18,11 @@ const D2 = (a: { x: number; z: number }, x: number, z: number) => Math.hypot(a.x
 export const alive = (z: Z) => z.st !== 'dead';
 export const upright = (z: Z) => !['dead', 'down', 'fall', 'rise'].includes(z.st);
 
+/** The map is this much bigger than the block the zombie setting was tuned on. */
+export const AREA = 1.8;
+const INDOORS: Record<string, number> = { h2: 2, h4: 2, h5: 4, h6: 2, h7: 3, t1: 2, t2: 5, t3: 2, t4: 4, t5: 4, t6: 2, t7: 1 };
 export class Horde {
-  list: Z[] = []; cfg: ZSettings = { count: 60, speed: 'normal' }; private r = rng(5); private next = 1; private wave = 70; private crowdT = 0; crowd = 0; time = 0; private grid = new Map<number, Z[]>(); private budget = 0; kills = 0; private out = { x: 0, z: 0, portal: 0 };
+  list: Z[] = []; cfg: ZSettings = { count: 60, speed: 'normal' }; private r = rng(5); private next = 1; private wave = 70; private crowdT = 0; crowd = 0; time = 0; private grid = new Map<number, Z[]>(); private budget = 0; private track = 0; /** below freezing they stiffen up: 1 is normal pace */ chill = 1; kills = 0; private out = { x: 0, z: 0, portal: 0 };
   /** Chasers currently aware of the survivor. */
   get hunting() { return this.list.reduce((n, z) => n + (alive(z) && (z.st === 'chase' || z.st === 'attack' || (z.st === 'bash' && z.aware >= 1)) ? 1 : 0), 0); }
   clear() { this.list = []; this.kills = 0; this.wave = 70; }
@@ -31,9 +34,14 @@ export class Horde {
   /** First night: scattered through yards and streets, a few shut inside houses, none beside the survivor. */
   populate(w: World, cfg: ZSettings, seed: number, px: number, pz: number) {
     this.clear(); this.cfg = cfg; this.r = rng(seed ^ 0x5a17); if (!cfg.count) return;
-    const indoors: Record<string, number> = { h2: 2, h4: 2, h5: 4, h6: 2, h7: 3 }, k = cfg.count / 60;
-    for (const b of w.buildings) for (let i = 0; i < Math.round((indoors[b.def.id] ?? 0) * Math.min(1.6, k)); i++) for (let t = 0; t < 40; t++) { const x = b.def.x + .6 + this.r() * (b.W - 1.2), z = b.def.z + .6 + this.r() * (b.D - 1.2); if (w.nav.walkable(x, z) && !w.col.hit(x, z, .28)) { this.spawn(x, z); break; } }
-    for (let t = 0; t < 9000 && this.list.length < cfg.count; t++) { const lead = this.list.length && this.r() < .45 ? this.list[(this.r() * this.list.length) | 0] : null, x = lead ? lead.x + (this.r() - .5) * 5 : 3 + this.r() * (WORLD_W - 6), z = lead ? lead.z + (this.r() - .5) * 5 : 3 + this.r() * (WORLD_D - 6); if (Math.hypot(x - px, z - pz) < 17 || w.buildingAt(x, z) || !w.nav.walkable(x, z) || w.col.hit(x, z, .3)) continue; this.spawn(x, z); }
+    const k = cfg.count / 60;
+    for (const b of w.buildings) for (let i = 0; i < Math.round((INDOORS[b.def.id] ?? 0) * Math.min(1.6, k)); i++) for (let t = 0; t < 40; t++) { const x = b.def.x + .6 + this.r() * (b.W - 1.2), z = b.def.z + .6 + this.r() * (b.D - 1.2); if (w.nav.walkable(x, z) && !w.col.hit(x, z, .28)) { this.spawn(x, z); break; } }
+    for (let t = 0; t < 14000 && this.list.length < cfg.count * AREA; t++) { const lead = this.list.length && this.r() < .45 ? this.list[(this.r() * this.list.length) | 0] : null, x = lead ? lead.x + (this.r() - .5) * 5 : 3 + this.r() * (WORLD_W - 6), z = lead ? lead.z + (this.r() - .5) * 5 : 3 + this.r() * (WORLD_D - 6); if (Math.hypot(x - px, z - pz) < 17 || w.buildingAt(x, z) || !w.nav.walkable(x, z) || w.col.hit(x, z, .3)) continue; this.spawn(x, z); }
+  }
+  /** Fills the part of town that did not exist when an older game was saved. */
+  settle(w: World, x0: number, px: number, pz: number) {
+    const k = this.cfg.count / 60; if (!k) return; for (const b of w.buildings) if (b.def.x > x0) for (let i = 0; i < Math.round((INDOORS[b.def.id] ?? 0) * Math.min(1.6, k)); i++) for (let t = 0; t < 40; t++) { const x = b.def.x + .6 + this.r() * (b.W - 1.2), z = b.def.z + .6 + this.r() * (b.D - 1.2); if (w.nav.walkable(x, z) && !w.col.hit(x, z, .28)) { this.spawn(x, z); break; } }
+    for (let t = 0, n = 0; t < 4000 && n < this.cfg.count * (AREA - 1); t++) { const x = x0 + this.r() * (WORLD_W - x0 - 3), z = 3 + this.r() * (WORLD_D - 6); if (Math.hypot(x - px, z - pz) < 17 || w.buildingAt(x, z) || !w.nav.walkable(x, z) || w.col.hit(x, z, .3)) continue; this.spawn(x, z); n++; }
   }
   /** A sound travels; walls muffle it. Everything in earshot comes to look. */
   noise(h: ZHost, x: number, z: number, radius: number) {
@@ -55,15 +63,15 @@ export class Horde {
     const a = Math.abs(angDiff(q.yaw, Math.atan2(p.x - q.x, p.z - q.z))); if (a > (on ? 2.3 : 1.25) && d > (p.sneak ? .75 : 1.7)) return 0; if (!h.world.col.los(q.x, q.z, p.x, p.z)) return 0; return clamp(1.25 - d / R, .12, 1.25);
   }
   update(dt: number, h: ZHost) {
-    this.time += dt; this.budget = 1; const w = h.world, p = h.prey; this.grid.clear(); for (const q of this.list) if (upright(q)) { const k = ((q.x / 1.5) | 0) * 512 + ((q.z / 1.5) | 0), a = this.grid.get(k); if (a) a.push(q); else this.grid.set(k, [q]); }
+    this.time += dt; this.budget = 1; const w = h.world, p = h.prey; if ((this.track -= dt) < 0 && !p.dead && this.list.some(q => q.st === 'chase' || q.st === 'bash')) { this.track = p.speed > 6 ? .22 : .12; const had = w.nav.built; w.nav.field(p.x, p.z); if (w.nav.built !== had) this.budget--; } this.grid.clear(); for (const q of this.list) if (upright(q)) { const k = ((q.x / 1.5) | 0) * 512 + ((q.z / 1.5) | 0), a = this.grid.get(k); if (a) a.push(q); else this.grid.set(k, [q]); }
     if ((this.crowdT -= dt) < 0) { this.crowdT = .2; this.crowd = p.dead ? 0 : this.list.reduce((n, q) => n + (upright(q) && D2(q, p.x, p.z) < 1.25 && w.col.los(q.x, q.z, p.x, p.z) ? 1 : 0), 0); }
     for (const q of this.list) { const d = D2(q, p.x, p.z); if (d > 34 && q.st !== 'dead') { q.think -= dt; if (q.think > 0) continue; this.tick(q, .3, h, d, true); q.think = .3; } else this.tick(q, dt, h, d, false); }
     if (this.cfg.count && (this.wave -= dt) < 0) { this.wave = 55 + this.r() * 80; this.migrate(h); }
   }
   /** Newcomers drift in along the roads and out of the woods, so nowhere stays cleared. */
   private migrate(h: ZHost) {
-    const n = this.list.filter(alive).length; if (n >= this.cfg.count * 1.25) return; const E: [number, number][] = [[4, 37], [WORLD_W - 4, 37], [85, 6], [85, WORLD_D - 6], [40, 4], [12, WORLD_D - 4], [60, WORLD_D - 4]], far = E.filter(e => Math.hypot(e[0] - h.prey.x, e[1] - h.prey.z) > 26 && h.world.nav.walkable(e[0], e[1])); if (!far.length) return;
-    const e = far[(this.r() * far.length) | 0], gx = 8 + this.r() * 72, gz = ROAD.z0 - 6 + this.r() * 20, k = 1 + ((this.r() * Math.max(2, this.cfg.count / 14)) | 0); for (let i = 0; i < k; i++) { const x = e[0] + (this.r() - .5) * 3, z = e[1] + (this.r() - .5) * 3; if (h.world.col.hit(x, z, .3)) continue; const q = this.spawn(x, z); q.st = 'hunt'; q.gx = gx + (this.r() - .5) * 5; q.gz = gz + (this.r() - .5) * 5; } void CROSS;
+    const n = this.list.filter(alive).length; if (n >= Math.min(420, this.cfg.count * AREA * 1.25)) return; const E: [number, number][] = [[4, 37], [WORLD_W - 4, 37], [85, 6], [85, WORLD_D - 6], [40, 4], [12, WORLD_D - 4], [60, WORLD_D - 4], [130, 37]], far = E.filter(e => Math.hypot(e[0] - h.prey.x, e[1] - h.prey.z) > 26 && h.world.nav.walkable(e[0], e[1])); if (!far.length) return;
+    const e = far[(this.r() * far.length) | 0], gx = clamp(e[0] + (this.r() - .5) * 110, 8, WORLD_W - 8), gz = ROAD.z0 - 6 + this.r() * 20, k = 1 + ((this.r() * Math.max(2, this.cfg.count / 14)) | 0); for (let i = 0; i < k; i++) { const x = e[0] + (this.r() - .5) * 3, z = e[1] + (this.r() - .5) * 3; if (h.world.col.hit(x, z, .3)) continue; const q = this.spawn(x, z); q.st = 'hunt'; q.gx = gx + (this.r() - .5) * 5; q.gz = gz + (this.r() - .5) * 5; } void CROSS;
   }
   private tick(q: Z, dt: number, h: ZHost, dist: number, far: boolean) {
     const w = h.world, p = h.prey; q.t += dt; q.flash = Math.max(0, q.flash - dt * 5); q.cool = Math.max(0, q.cool - dt); let want = 0, tx = q.x, tz = q.z;
@@ -90,10 +98,10 @@ export class Horde {
     else if (q.st === 'bash') this.bash(q, h, far);
 
     // ---- steering: straight when the way is clear, otherwise down the flow field
-    let mv = 0;
+    let mv = 0; want *= this.chill;
     if (want > 0) {
       const direct = D2(q, tx, tz) < 9 && w.col.los(q.x, q.z, tx, tz) && this.open(w, q.x, q.z, tx, tz); let ax = tx, az = tz, go = true; q.portal = 0;
-      if (!direct) { const wandering = q.st === 'wander'; if (wandering) { if (q.t > .4 && q.move < .08) { q.st = 'idle'; q.t = 0; } } else { const had = w.nav.built; if (this.budget > 0 || q.st === 'chase') { const f = w.nav.field(tx, tz); if (w.nav.built !== had) this.budget--; if (f && w.nav.step(f, q.x, q.z, this.out)) { ax = this.out.x; az = this.out.z; q.portal = this.out.portal; } else go = q.st === 'chase'; } } }
+      if (!direct) { const wandering = q.st === 'wander'; if (wandering) { if (q.t > .4 && q.move < .08) { q.st = 'idle'; q.t = 0; } } else { const had = w.nav.built, seen = Math.abs(tx - p.x) + Math.abs(tz - p.z) < 1.5, gx = seen ? tx : Math.round(tx / 2) * 2, gz = seen ? tz : Math.round(tz / 2) * 2; { const f = w.nav.field(gx, gz, this.budget > 0 && !seen) ?? (this.budget > 0 && seen ? w.nav.field(gx, gz) : null); if (w.nav.built !== had) this.budget--; if (f && w.nav.step(f, q.x, q.z, this.out)) { ax = this.out.x; az = this.out.z; q.portal = this.out.portal; } else go = q.st === 'chase'; } } }
       if (q.portal && !far) { const o = w.opening(q.portal); if (o && !o.pass) { const off = Math.abs(o.axis === 'x' ? q.z - o.z : q.x - o.x), al = Math.abs(o.axis === 'x' ? q.x - o.x : q.z - o.z), fx = o.kind === 'fence' ? q.x : o.x, fz = o.kind === 'fence' ? q.z : o.z; if (off < .78 && al < o.w / 2 + .3) { q.st = o.climb ? 'climb' : 'bash'; q.t = 0; q.cool = .3; if (o.climb) { const s = Math.sign(o.axis === 'x' ? q.z - o.z : q.x - o.x) || 1, land = [.7, 1.1, 1.5].map(k => o.axis === 'x' ? [fx, o.z - s * k] : [o.x - s * k, fz]).find(c => !w.col.hit(c[0], c[1], .2)) ?? (o.axis === 'x' ? [fx, o.z - s * .7] : [o.x - s * .7, fz]); q.crossed = { x0: q.x, z0: q.z, x1: land[0], z1: land[1] }; q.yaw = Math.atan2(land[0] - q.x, land[1] - q.z); } go = false; } } }
       if (go) {
         let dx = ax - q.x, dz = az - q.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;

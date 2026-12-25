@@ -7,7 +7,7 @@ import { paintAll, LAYER_COUNT, TS, type Tex } from '../art/textures';
 import { iconPage } from '../art/icons';
 import { humanTexture, zombieLook } from '../art/human';
 
-export interface Light { x: number; y: number; z: number; r: number; color: V3; room?: [number, number, number, number] }
+export interface Light { x: number; y: number; z: number; r: number; color: V3; /** under a roof: lights the ground but shows no halo */ covered?: boolean; room?: [number, number, number, number] }
 export interface BuildingView { solid: Mesh; furn: Mesh; roof: Mesh; dyn: Mesh; glass: Mesh; roofFade: number; cut: number }
 export interface SkinView { mesh: Mesh; bones: Float32Array; inside: boolean; x: number; z: number; alpha?: number; flash?: number }
 export interface Sky { sunDir: V3; sunCol: V3; sky: V3; bounce: V3; ambIn: V3; fogCol: V3; night: number }
@@ -16,7 +16,7 @@ export interface FrameInput {
   cam: { x: number; y: number; z: number; ppm: number };
   player: { x: number; y: number; z: number; inside: number };
   vis: Float32Array; flash: { x: number; z: number; k: number };
-  time: number; wind: number; wet: number; rain: number; fog: number; lightning: number; sight: number; fade: number;
+  time: number; wind: number; wet: number; /** snow in the air, snow on the ground, leaf color and bare branches, all 0..1 */ flakes: number; snow: number; green: number; bare: number; rain: number; fog: number; lightning: number; sight: number; fade: number;
 }
 export type Quality = 'low' | 'medium' | 'high';
 export type PixelSize = 'fine' | 'standard' | 'chunky';
@@ -157,7 +157,7 @@ export class Renderer {
         .v3('uToCam', [-CAM_F[0], -CAM_F[1], -CAM_F[2]]).v3('uCamR', CAM_R).v3('uCamU', CAM_U)
         .v3('uPlayer', [fr.player.x, fr.player.y, fr.player.z]).f('uTime', fr.time).f('uWind', fr.wind)
         .f('uWet', fr.wet).f('uRain', fr.rain).f('uSight', fr.sight).f('uInsideP', fr.player.inside).f('uFlash', fr.flash.x, fr.flash.z, fr.flash.k, 0).i('uLN', lights.length)
-        .f('uCut', 0).f('uRoof', 1).f('uSkin', 1, 0);
+        .f('uCut', 0).f('uRoof', 1).f('uSkin', 1, 0).v3('uSeason', p === this.skin ? [0, 0, 0] : [fr.green, fr.bare, fr.snow]);
       gl.uniform4fv(p.u('uLP'), LP); gl.uniform4fv(p.u('uLC'), LC); gl.uniform4fv(p.u('uLB'), LB);
       return p;
     };
@@ -178,9 +178,9 @@ export class Renderer {
     // ---- post at art resolution
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.pFbo); gl.bindVertexArray(this.empty);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.col); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.nrm); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.dep);
-    this.post.use().i('uCol', 3).i('uNrm', 4).i('uDep', 5).f('uRes', w, h).f('uPPM', ppm).f('uFar', FAR).f('uTime', fr.time).f('uFog', fr.fog).f('uRain', fr.rain)
+    this.post.use().i('uCol', 3).i('uNrm', 4).i('uDep', 5).f('uRes', w, h).f('uPPM', ppm).f('uFar', FAR).f('uTime', fr.time).f('uFog', fr.fog).f('uRain', fr.rain).f('uFlakes', fr.flakes)
       .f('uFlashL', fr.lightning * 0.55).f('uNight', fr.sky.night).f('uFade', fr.fade).f('uHurt', fr.hurt).f('uAO', this.quality === 'low' ? 0 : 1).v3('uR', CAM_R).v3('uU', CAM_U).v3('uFw', CAM_F).v3('uEye', eye).v3('uFogCol', fr.sky.fogCol).v3('uPlayer', [fr.player.x, fr.player.y, fr.player.z]);
-    const halo = lights.filter(l => !l.room).slice(0, 8), HP = new Float32Array(24), HC = new Float32Array(24); // soft bloom around lamps outdoors
+    const halo = lights.filter(l => !l.room && !l.covered).slice(0, 8), HP = new Float32Array(24), HC = new Float32Array(24); // soft bloom around lamps outdoors
     halo.forEach((l, i) => { HP.set([w / 2 + (viewX(l.x, l.z) - cvx) * ppm, h / 2 + (viewY(l.x, l.y + (l.y < 1 ? .05 : .3), l.z) - cvy) * ppm, l.r * .17 * ppm], i * 3); const m = Math.max(...l.color); HC.set(l.color.map(v => v / Math.max(1, m)), i * 3); });
     gl.uniform3fv(this.post.u('uHP'), HP); gl.uniform3fv(this.post.u('uHC'), HC); this.post.i('uHN', halo.length);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

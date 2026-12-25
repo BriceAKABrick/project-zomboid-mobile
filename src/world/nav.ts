@@ -21,9 +21,9 @@ export class Nav {
   /** Something opened, closed or broke: paths must be priced again. */
   dirty() { this.version++; }
   private near(x: number, z: number): number { const i = node(x), j = node(z); let best = -1, bd = 1e9; for (let r = 0; r <= 4 && best < 0; r++) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const X = i + a, Z = j + b; if (X < 0 || Z < 0 || X >= NX || Z >= NZ || !this.walk[Z * NX + X]) continue; const d = (X / 2 - x) ** 2 + (Z / 2 - z) ** 2; if (d < bd) { bd = d; best = Z * NX + X; } } return best; }
-  /** Distances to a goal, reused while the goal stays in the same cell and nothing changed. */
-  field(x: number, z: number): Uint16Array | null {
-    const key = this.near(x, z); if (key < 0) return null; this.clock++; let f = this.fields.find(q => q.key === key && q.ver === this.version); if (f) { f.stamp = this.clock; return f.dist; }
+  /** Distances to a goal, reused while the goal stays in the same cell and nothing changed. Building one costs milliseconds, so when `may` is false the answer is the freshest field that leads somewhere close by, or nothing. */
+  field(x: number, z: number, may = true): Uint16Array | null {
+    const key = this.near(x, z); if (key < 0) return null; if (!may && !this.fields.some(q => q.key === key && q.ver === this.version)) { let best: Field | null = null, bs = 9; for (const q of this.fields) { const d = Math.hypot((q.key % NX) / 2 - x, ((q.key / NX) | 0) / 2 - z), s = d + (q.ver === this.version ? 0 : 1.5); if (d < 4.5 && s < bs) { bs = s; best = q; } } if (best) best.stamp = ++this.clock; return best?.dist ?? null; } this.clock++; let f = this.fields.find(q => q.key === key && q.ver === this.version); if (f) { f.stamp = this.clock; return f.dist; }
     if (this.fields.length < 10) { f = { key, dist: new Uint16Array(NX * NZ), stamp: 0, ver: 0 }; this.fields.push(f); } else f = this.fields.reduce((a, b) => (a.stamp < b.stamp ? a : b));
     f.key = key; f.ver = this.version; f.stamp = this.clock; this.flood(key, f.dist); this.built++; return f.dist;
   }

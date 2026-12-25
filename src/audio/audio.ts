@@ -7,8 +7,13 @@ export class Sound {
     try { this.c = new AudioContext({ latencyHint: 'interactive' }); } catch { return; }
     const c = this.c; this.out = c.createGain(); this.out.gain.value = this.vol; const comp = c.createDynamicsCompressor(); this.out.connect(comp).connect(c.destination);
     this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    this.bed('wind', 'lowpass', 320, .6); this.bed('rain', 'bandpass', 2600, .4); this.bed('roof', 'lowpass', 700, .8); this.bed('leaves', 'highpass', 3800, .5);
+    this.bed('wind', 'lowpass', 320, .6); this.bed('rain', 'bandpass', 2600, .4); this.bed('roof', 'lowpass', 700, .8); this.bed('leaves', 'highpass', 3800, .5); this.bed('road', 'lowpass', 420, .7); this.motor();
   }
+  private eng: { o: OscillatorNode; o2: OscillatorNode; f: BiquadFilterNode; g: GainNode } | null = null; private gen: GainNode | null = null;
+  /** Two detuned saws through a low filter for cars, and a flat drone for generators. Silent until asked. */
+  private motor() { const c = this.c!, mk = (f: number, type: OscillatorType) => { const o = c.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; }, f = c.createBiquadFilter(), g = c.createGain(), o = mk(38, 'sawtooth'), o2 = mk(57, 'square'); f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g).connect(this.out); this.eng = { o, o2, f, g }; const h = mk(62, 'sawtooth'), hf = c.createBiquadFilter(); hf.type = 'lowpass'; hf.frequency.value = 340; this.gen = c.createGain(); this.gen.gain.value = 0; h.connect(hf).connect(this.gen).connect(this.out); }
+  /** `rev` 0..1 while an engine runs, -1 when it does not; `roll` is speed 0..1; `drone` is how near a generator is, 0..1. */
+  engine(rev: number, roll: number, drone: number) { const c = this.c; if (!c || c.state !== 'running' || !this.eng) return; const t = c.currentTime, e = this.eng; e.g.gain.setTargetAtTime(rev < 0 ? 0 : .07 + rev * .09, t, .08); if (rev >= 0) { const f = 36 + rev * 74; e.o.frequency.setTargetAtTime(f, t, .09); e.o2.frequency.setTargetAtTime(f * 1.5, t, .09); e.f.frequency.setTargetAtTime(210 + rev * 620, t, .1); } this.amb.road.g.gain.setTargetAtTime(roll * .16, t, .12); this.amb.road.f!.frequency.setTargetAtTime(260 + roll * 700, t, .15); this.gen!.gain.setTargetAtTime(drone * .11, t, .3); }
   setVolume(v: number) { this.vol = v; if (this.c) this.out.gain.setTargetAtTime(v, this.c.currentTime, .05); }
   suspend(s: boolean) { if (this.c) void (s ? this.c.suspend() : this.c.resume()); }
   private bed(n: string, type: BiquadFilterType, f: number, q: number) { const c = this.c!, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; s.playbackRate.value = .8 + Math.random() * .3; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0; s.connect(fl).connect(g).connect(this.out); s.start(0, Math.random() * 2); this.amb[n] = { g, f: fl }; }
@@ -40,7 +45,7 @@ export class Sound {
   click() { this.hit({ f: 2800, q: 5, dur: .025, vol: .2 }); }
   ui() { this.hit({ f: 1200, q: 3, dur: .03, vol: .08 }); }
   /** Everything the dead and the fighting make, placed left to right and by distance. */
-  at(k: 'moan' | 'alert' | 'bash' | 'glass' | 'wood' | 'thud' | 'step' | 'snarl' | 'swing' | 'hit' | 'stab' | 'crack' | 'rip' | 'hurt' | 'load' | 'item' | 'eat' | 'drink' | 'alarm' | 'death' | 'knock' | 'learn', pan: number, v: number) {
+  at(k: 'moan' | 'alert' | 'bash' | 'glass' | 'wood' | 'thud' | 'step' | 'snarl' | 'swing' | 'hit' | 'stab' | 'crack' | 'rip' | 'hurt' | 'load' | 'item' | 'eat' | 'drink' | 'alarm' | 'death' | 'knock' | 'learn' | 'cardoor' | 'crank' | 'ignite' | 'horn' | 'crash' | 'ratchet' | 'far' | 'heli' | 'static', pan: number, v: number) {
     if (v < .01) return; const r = .85 + Math.random() * .3;
     switch (k) {
       case 'moan': { const f = 88 * r, d = 1.1 + Math.random() * .9; this.voice(f, f * (.72 + Math.random() * .5), d, .085 * v, pan, 420 + Math.random() * 260); break; }
@@ -57,6 +62,15 @@ export class Sound {
       case 'eat': for (let i = 0; i < 3; i++) this.hit({ f: 1500 * r, q: 1, dur: .07, vol: .14 * v, at: i * .16 }); break; case 'drink': for (let i = 0; i < 3; i++) this.tone({ f: 260, f1: 180, dur: .09, vol: .09 * v, at: i * .2 }); break;
       case 'knock': this.hit({ f: 980 * r, q: 2.4, dur: .06, vol: .75 * v, pan }); this.hit({ f: 260 * r, type: 'lowpass', dur: .1, vol: .7 * v, pan }); break;
       case 'learn': this.tone({ f: 392, type: 'triangle', dur: .16, vol: .09 * v }); this.tone({ f: 523, type: 'triangle', dur: .3, vol: .09 * v, at: .13 }); break;
+      case 'cardoor': this.hit({ f: 210, type: 'lowpass', dur: .16, vol: .9 * v }); this.hit({ f: 1500, q: 3, dur: .05, vol: .3 * v, at: .02 }); break;
+      case 'crank': for (let i = 0; i < 5; i++) { this.tone({ f: 95, f1: 80, type: 'sawtooth', dur: .1, vol: .13 * v, at: i * .13, wob: 20 }); this.hit({ f: 700, q: 1.5, dur: .07, vol: .12 * v, at: i * .13 }); } break;
+      case 'ignite': this.tone({ f: 60, f1: 120, type: 'sawtooth', dur: .7, vol: .24 * v, attack: .06, wob: 9 }); this.hit({ f: 380, type: 'lowpass', dur: .8, vol: .35 * v, attack: .05 }); break;
+      case 'horn': this.tone({ f: 392, type: 'square', dur: .5, vol: .16 * v }); this.tone({ f: 494, type: 'square', dur: .5, vol: .14 * v }); break;
+      case 'crash': this.hit({ f: 260, f1: 90, type: 'lowpass', dur: .5, vol: 1.5 * v }); this.hit({ f: 1900, q: .7, dur: .28, vol: .6 * v }); for (let i = 0; i < 6; i++) this.tone({ f: 500 + Math.random() * 1500, type: 'triangle', dur: .16, vol: .05 * v, at: Math.random() * .3 }); break;
+      case 'ratchet': for (let i = 0; i < 5; i++) this.hit({ f: 2300 * r, q: 6, dur: .025, vol: .26 * v, at: i * .055, pan }); break;
+      case 'far': this.hit({ f: 520, f1: 110, type: 'lowpass', dur: .7, vol: .34 * v, pan }); break;
+      case 'heli': for (let i = 0; i < 70; i++) { const e = Math.sin((i / 70) * Math.PI); this.hit({ f: 130, type: 'lowpass', dur: .09, vol: .5 * v * e, at: i * .1, pan: (i / 35 - 1) * .8 }); } break;
+      case 'static': this.hit({ f: 1700, f1: 2300, q: .6, dur: .6, vol: .09 * v, attack: .1 }); this.voice(140 * r, 120, .5, .035 * v, 0, 1200); break;
       case 'alarm': this.tone({ f: 1250, type: 'square', dur: .2, vol: .16 * v, pan }); this.tone({ f: 940, type: 'square', dur: .2, vol: .16 * v, at: .24, pan }); break;
     }
   }
@@ -69,11 +83,11 @@ export class Sound {
   private voices = 0;
   gun(big: boolean, inside: boolean) { this.hit({ f: 3200, f1: 500, type: 'lowpass', dur: big ? .2 : .13, vol: 1.3 }); this.hit({ f: 190, f1: 50, type: 'lowpass', dur: big ? .5 : .32, vol: 1.4 }); this.hit({ f: 900, f1: 180, type: 'lowpass', dur: inside ? .5 : 1.7, vol: inside ? .4 : .28, at: .06, attack: .02 }); if (big) { this.hit({ f: 1500, q: 4, dur: .05, vol: .4, at: .42 }); this.hit({ f: 1100, q: 4, dur: .05, vol: .4, at: .55 }); } }
   thunder(delay: number) { this.hit({ f: 900, f1: 90, type: 'lowpass', dur: .7, vol: .55, at: delay, attack: .03 }); this.hit({ f: 210, f1: 45, type: 'lowpass', dur: 4.2, vol: .75, at: delay + .15, attack: .3 }); this.hit({ f: 120, f1: 50, type: 'lowpass', dur: 3, vol: .5, at: delay + 1.2, attack: .5 }); }
-  update(dt: number, e: { wind: number; rain: number; dark: number; inside: boolean; quiet: boolean }) {
+  update(dt: number, e: { wind: number; rain: number; dark: number; inside: boolean; quiet: boolean; cold?: boolean }) {
     const c = this.c; if (!c || c.state !== 'running') return; const t = c.currentTime, set = (n: string, v: number, f?: number) => { this.amb[n].g.gain.setTargetAtTime(v, t, .35); if (f) this.amb[n].f!.frequency.setTargetAtTime(f, t, .8); }, i = e.inside ? .35 : 1, gust = .6 + .4 * Math.sin(t * .31) * Math.sin(t * .13 + 1);
     set('wind', .055 * (.5 + e.wind) * gust * i, 230 + 170 * gust * e.wind); set('leaves', .009 * (.3 + e.wind) * gust * (e.inside ? .1 : 1)); set('rain', .1 * e.rain * (e.inside ? .16 : 1)); set('roof', .22 * e.rain * (e.inside ? 1 : .22));
     if ((this.nextCrow -= dt) < 0) { this.nextCrow = 16 + Math.random() * 40; if (e.dark < .4 && e.rain < .3) { const p = Math.random() * 1.6 - .8; for (let k = 0; k < 2 + Math.random() * 3; k++) this.tone({ f: 640, f1: 430, type: 'sawtooth', dur: .26, vol: .02 * i, at: k * .42, wob: 70, pan: p }); } }
-    if ((this.nextCricket -= dt) < 0) { this.nextCricket = .5 + Math.random() * .8; if (e.dark > .5 && e.rain < .2) { const p = Math.random() * 1.8 - .9, f = 3900 + Math.random() * 700; for (let k = 0; k < 4; k++) this.tone({ f, type: 'sine', dur: .035, vol: .02 * i, at: k * .05, pan: p }); } }
+    if ((this.nextCricket -= dt) < 0) { this.nextCricket = .5 + Math.random() * .8; if (e.dark > .5 && e.rain < .2 && !e.cold) { const p = Math.random() * 1.8 - .9, f = 3900 + Math.random() * 700; for (let k = 0; k < 4; k++) this.tone({ f, type: 'sine', dur: .035, vol: .02 * i, at: k * .05, pan: p }); } }
     if ((this.nextFar -= dt) < 0) { this.nextFar = 50 + Math.random() * 90; const p = Math.random() * 1.6 - .8, q = Math.random(); if (q < .45) { for (let k = 0; k < 1 + Math.random() * 4; k++) { this.hit({ f: 420, f1: 120, type: 'lowpass', dur: .6, vol: .11 * i, at: k * (.5 + Math.random() * .7), pan: p }); } } else if (q < .75) this.tone({ f: 190, f1: 120, type: 'sawtooth', dur: 1.7, vol: .014 * i, attack: .5, wob: 14, pan: p }); else for (let k = 0; k < 5; k++) this.tone({ f: 330, f1: 210, type: 'square', dur: .11, vol: .014 * i, at: k * .32 + Math.random() * .1, pan: p }); }
   }
 }

@@ -1,3 +1,4 @@
+import { L } from '../data/layers';
 export const MAX_LIGHTS = 12;
 export const MAX_BONES = 20;
 
@@ -68,7 +69,7 @@ uniform mat4 uSunVP; uniform vec3 uSunDir,uSunCol,uSky,uBounce,uAmbIn; uniform f
 uniform vec3 uToCam,uCamR,uCamU;
 uniform vec4 uLP[${MAX_LIGHTS}]; uniform vec4 uLC[${MAX_LIGHTS}]; uniform vec4 uLB[${MAX_LIGHTS}]; uniform int uLN;
 uniform vec4 uFlash;  // dir.xz, intensity, -
-uniform float uWet,uRain,uSight,uInsideP; uniform vec2 uSkin; // alpha, hit flash
+uniform float uWet,uRain,uSight,uInsideP; uniform vec3 uSeason; /* green leaves, bare branches, snow */ uniform vec2 uSkin; // alpha, hit flash
 ${VARY('in')}
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
 ${CUTTING}
@@ -116,16 +117,28 @@ void main(){
   }
   vec4 t=texture(uTex,vec3(vUV,float(vM.x)),-1.);
   if(cat!=7 && t.a<.5) discard;
+  if(!inside&&vM.x==${L.decalA}&&vUV.y<.5&&uSeason.x>.5) discard; // last year's leaves are gone
+  bool leaf=cat==5&&vM.x==${L.leaf};
+  if(leaf&&uSeason.y>0.&&vW.y>1.1&&h21(floor(vUV*128.)*.37+floor(vW.xz*1.7))<uSeason.y*.93) discard;
   vec3 n=normalize(vN);
   if(wall && !gl_FrontFacing){ o0=vec4(.075,.068,.062,1.); o1=vec4(.5,1.,.5,2./3.); return; }
   vec3 alb=t.rgb*vC.rgb; alb*=alb; // cheap sRGB->linear
-  float up=max(n.y,0.);
+  if(leaf&&uSeason.x>0.){ float l=dot(alb,vec3(.35,.5,.15)); alb=mix(alb,l*vec3(.62,1.22,.36),uSeason.x*.82); }
+  if(uSeason.x>0.&&!inside&&(vM.x==${L.grass}||vM.x==${L.tufts})){ float l=dot(alb,vec3(.35,.5,.15)); alb=mix(alb,l*vec3(.7,1.25,.42),uSeason.x*(1.-uSeason.y)*.5); }
+  float up=max(n.y,0.), snowy=0.;
+  if(uSeason.z>0.&&!inside&&cat!=7){
+    float m=vn(vW.xz*.9)*.55+vn(vW.xz*3.7)*.3+by*.15, face=cat==5?.55+.45*smoothstep(.2,.8,n.y):smoothstep(.35,.8,n.y);
+    bool road=cat==0&&vM.x>=4&&vM.x<=6; float amt=uSeason.z*(road?1.05:1.35);
+    if(road) amt-=.28*smoothstep(.62,.95,abs(sin((vW.z-37.5)*1.55))*.5+.5*vn(vW.xz*vec2(.15,1.1)));
+    snowy=smoothstep(1.-amt,1.12-amt,m)*face; if(cat==5&&vM.x==${L.tufts}) snowy*=.75; if(cat==6) snowy=min(1.,snowy*1.15);
+    alb=mix(alb,vec3(.64,.69,.78)*(.9+.12*vn(vW.xz*7.)),snowy*.94);
+  }
   // puddles and wet sheen
   float wet=0.,pud=0.;
   if(!inside && uWet>0. && cat!=5){
     wet=uWet*(cat==0||cat==6?1.:.55);
     if(cat==0&&vM.x>=4&&vM.x<=6&&up>.9){ float m=vn(vW.xz*vec2(.5,.85))+.3*vn(vW.xz*2.3); pud=smoothstep(1.02-.17*uWet,1.05-.17*uWet,m)*smoothstep(.2,.5,uWet); }
-    alb*=1.-.42*wet;
+    alb*=1.-.42*wet*(1.-snowy); pud*=1.-snowy;
   }
   float ndl=dot(n,uSunDir);
   float wrap=cat==5?clamp(ndl*.6+.4,0.,1.):max(ndl,0.);
@@ -183,7 +196,7 @@ out vec2 vQ; void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexI
 export const POST_FS = /* glsl */ `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uCol,uNrm; uniform highp sampler2D uDep;
-uniform vec2 uRes; uniform float uPPM,uFar,uTime,uFog,uRain,uFlashL,uNight,uInsideP,uFade,uAO,uHurt; uniform vec3 uR,uU,uFw,uEye,uFogCol,uPlayer; uniform vec3 uHP[8]; uniform vec3 uHC[8]; uniform int uHN;
+uniform vec2 uRes; uniform float uPPM,uFar,uTime,uFog,uRain,uFlakes,uFlashL,uNight,uInsideP,uFade,uAO,uHurt; uniform vec3 uR,uU,uFw,uEye,uFogCol,uPlayer; uniform vec3 uHP[8]; uniform vec3 uHC[8]; uniform int uHN;
 in vec2 vQ; out vec4 o;
 float D(ivec2 p){ return texelFetch(uDep,clamp(p,ivec2(0),ivec2(uRes)-1),0).r*uFar; }
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
@@ -224,6 +237,13 @@ void main(){
       float fi=float(i); vec2 q=gl_FragCoord.xy; q.x+=q.y*(.16+.03*fi); float col=floor(q.x/(1.+.0*fi)); float h=h21(vec2(col,fi*7.3));
       float sp=230.+90.*fi+h*80.; float y=fract((q.y+uTime*sp)/(150.+h*120.)+h*9.); float len=.045+.05*h;
       c+=show*step(h21(vec2(col*1.7,floor((q.y+uTime*sp)/(150.+h*120.)+h*9.)+fi)),.10*uRain)*step(y,len)*vec3(.17,.19,.21)*(1.-.45*uNight);
+    }
+  }
+  if(uFlakes>.02&&!inside){
+    for(int i=0;i<4;i++){
+      float fi=float(i), z=26.+fi*13.; vec2 q=gl_FragCoord.xy; q.y+=uTime*(34.+fi*19.); q.x+=uTime*(7.+fi*5.)+sin(uTime*.9+fi*2.1+floor(q.y/z)*1.7)*4.;
+      vec2 id=floor(q/z), f=fract(q/z)*z; vec2 at=vec2(h21(id+fi*3.1),h21(id.yx*1.3+fi*7.7))*(z-3.)+1.; float s=i>1?1.:0.;
+      vec2 dd=floor(f)-floor(at); if(h21(id*2.3+fi)<uFlakes*1.05&&dd.x>=0.&&dd.y>=0.&&dd.x<=s&&dd.y<=s) c=mix(c,vec3(.86,.9,.97)*(1.-.5*uNight),.8);
     }
   }
   for(int i=0;i<uHN;i++){ float q=length(gl_FragCoord.xy-uHP[i].xy)/uHP[i].z; float a=max(0.,1.-q); a=a*a*(.3+.5*uFog+.25*uRain)+.35*smoothstep(.16,.05,q); c+=uHC[i]*floor(a*12.+h21(gl_FragCoord.xy)*.9)/12.; }

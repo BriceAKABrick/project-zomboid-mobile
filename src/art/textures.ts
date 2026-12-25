@@ -90,6 +90,12 @@ const P: Partial<Record<LayerName, (r: Rng) => Tex>> = {
     for (let i = 0; i < 40; i++) { const x = ((r() * 4) | 0) * 32, y = (r() * TS) | 0; t.px(x, y, hex(0x55602f)); t.px(x + 1, y, hex(0x46502a)); }
     return t;
   },
+  gravel: r => {
+    const c = ramp([0x6a6257, 0x7a7164, 0x8a8172, 0x9a9080, 0xaaa08e]);
+    const t = new Tex().fill((x, y) => c(fbm(x, y, 6, 81) * .45 + hash2(x, y, 82) * .4 + (hash2(x >> 1, y >> 1, 83) > .78 ? .2 : 0)));
+    for (let i = 0; i < 260; i++) { const x = (r() * TS) | 0, y = (r() * TS) | 0; t.px(x, y, hex(0xbab0a0)); t.px(x, y + 1, hex(0x4a443a)); }
+    return t;
+  },
   concrete: r => {
     const c = ramp([0x6d6a63, 0x77746c, 0x817e75, 0x8a867d]);
     const t = new Tex().fill((x, y) => c(fbm(x, y, 4, 61) * 0.8 + (hash2(x, y, 62) - 0.42) * 0.26));
@@ -324,7 +330,7 @@ function paintArt(r: Rng): Tex {
 /** Road signs, posters and printed notices, alpha cut to shape. */
 export const SIGN = { stop: [0, 0, 28, 28], street: [28, 0, 88, 12], speed: [88, 0, 108, 26], quar: [0, 28, 40, 56], watch: [40, 28, 62, 56], forsale: [62, 28, 90, 48], tape: [0, 56, 64, 62], barr: [64, 56, 128, 64], help: [0, 64, 64, 84], dead: [64, 64, 128, 84], x: [90, 28, 122, 56], county: [0, 84, 26, 112] } as const;
 /** 3x5 caps used on in-world lettering. */
-const F35: Record<string, number[]> = { A: [2, 5, 7, 5, 5], B: [6, 5, 6, 5, 6], C: [3, 4, 4, 4, 3], D: [6, 5, 5, 5, 6], E: [7, 4, 6, 4, 7], F: [7, 4, 6, 4, 4], G: [3, 4, 5, 5, 3], H: [5, 5, 7, 5, 5], I: [7, 2, 2, 2, 7], K: [5, 5, 6, 5, 5], L: [4, 4, 4, 4, 7], M: [5, 7, 7, 5, 5], N: [6, 5, 5, 5, 5], O: [2, 5, 5, 5, 2], P: [6, 5, 6, 4, 4], Q: [2, 5, 5, 6, 3], R: [6, 5, 6, 5, 5], S: [3, 4, 2, 1, 6], T: [7, 2, 2, 2, 2], U: [5, 5, 5, 5, 7], V: [5, 5, 5, 5, 2], W: [5, 5, 7, 7, 5], X: [5, 5, 2, 5, 5], Y: [5, 5, 2, 2, 2], '2': [6, 1, 2, 4, 7], '5': [7, 4, 6, 1, 6], '0': [7, 5, 5, 5, 7], '1': [2, 6, 2, 2, 7], '9': [7, 5, 7, 1, 6], ' ': [0, 0, 0, 0, 0] };
+const F35: Record<string, number[]> = { A: [2, 5, 7, 5, 5], B: [6, 5, 6, 5, 6], C: [3, 4, 4, 4, 3], D: [6, 5, 5, 5, 6], E: [7, 4, 6, 4, 7], F: [7, 4, 6, 4, 4], G: [3, 4, 5, 5, 3], H: [5, 5, 7, 5, 5], I: [7, 2, 2, 2, 7], K: [5, 5, 6, 5, 5], L: [4, 4, 4, 4, 7], M: [5, 7, 7, 5, 5], N: [6, 5, 5, 5, 5], O: [2, 5, 5, 5, 2], P: [6, 5, 6, 4, 4], Q: [2, 5, 5, 6, 3], R: [6, 5, 6, 5, 5], S: [3, 4, 2, 1, 6], T: [7, 2, 2, 2, 2], U: [5, 5, 5, 5, 7], V: [5, 5, 5, 5, 2], W: [5, 5, 7, 7, 5], X: [5, 5, 2, 5, 5], Y: [5, 5, 2, 2, 2], '2': [6, 1, 2, 4, 7], '5': [7, 4, 6, 1, 6], '0': [7, 5, 5, 5, 7], '1': [2, 6, 2, 2, 7], '9': [7, 5, 7, 1, 6], J: [1, 1, 1, 5, 2], '3': [6, 1, 2, 1, 6], '4': [5, 5, 7, 1, 1], '6': [3, 4, 7, 5, 7], '7': [7, 1, 2, 2, 2], '8': [7, 5, 7, 5, 7], ' ': [0, 0, 0, 0, 0] };
 export function text(t: Tex, s: string, x: number, y: number, c: number, k = 1, rough?: Rng) {
   for (const ch of s) { const f = F35[ch] ?? F35[' ']; for (let j = 0; j < 5; j++) for (let i = 0; i < 3; i++) if (f[j] & (4 >> i) && !(rough && rough() < 0.12)) t.rect(x + i * k, y + j * k, k, k, c); x += 4 * k; }
 }
@@ -348,11 +354,18 @@ function paintSigns(r: Rng): Tex {
   return t;
 }
 
+/** Shop names, one 128x16 strip each. Rows match `sign` in the floor plans. */
+const SHOPS: [string, number, number][] = [['HARLAN GAS', 0xb03428, 0xf0e8d4], ['MILLS MARKET', 0x3c5a48, 0xf0e4c0], ['HOLT HARDWARE', 0xc89a34, 0x2a2418], ['COUNTY SHERIFF', 0x2c3a4c, 0xe0c878], ['HARLAN CLINIC', 0xe0e6e2, 0x2c6a70], ['ROSIES DINER', 0xa83428, 0xf4e8d0], ['FIRE STATION 2', 0x8a2c22, 0xf0d890]];
+function paintTown(r: Rng): Tex {
+  const t = new Tex(); SHOPS.forEach(([name, bg, fg], n) => { const y = n * 16; for (let j = 0; j < 16; j++) for (let i = 0; i < 128; i++) { const c = hex(bg), k = .9 + hash2(i >> 1, (y + j) >> 1, 3) * .14 - (j > 12 ? .1 : 0) - (hash2(i >> 3, 1, n) > .7 ? .05 * (j / 16) : 0); t.px(i, y + j, [c[0] * k, c[1] * k, c[2] * k]); } t.rect(1, y + 1, 126, 1, fg); t.rect(1, y + 14, 126, 1, fg); const w = name.length * 8 - 2; text(t, name, Math.round(64 - w / 2), y + 3, fg, 2, r() < .0 ? r : undefined); for (let k = 0; k < 9; k++) t.px((r() * 128) | 0, y + 2 + ((r() * 12) | 0), hex(0x6a4a34)); });
+  t.rect(0, 112, 128, 16, 0x55585a); return t;
+}
 export function paintAll(onLayer: (index: number, t: Tex) => void, extra: { items(page: number): Tex; zombie(v: number): Tex }) {
   for (const name of Object.keys(L) as LayerName[]) {
     const r = rng(1000 + L[name] * 77);
     if (name === 'art') onLayer(L[name], paintArt(r));
     else if (name === 'signs') onLayer(L[name], paintSigns(r));
+    else if (name === 'town') onLayer(L[name], paintTown(r));
     else if (name === 'human') onLayer(L[name], new Tex());
     else if (name.startsWith('items')) onLayer(L[name], extra.items(Number(name.slice(5))));
     else if (/^z\d/.test(name)) onLayer(L[name], extra.zombie(Number(name.slice(1))));

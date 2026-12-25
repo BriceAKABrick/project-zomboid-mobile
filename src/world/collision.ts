@@ -35,6 +35,8 @@ export class Collision {
     return [nx * c.c + nz * c.s, -nx * c.s + nz * c.c];
   }
   hit(x: number, z: number, r: number): boolean { for (const c of this.near(x, z, r)) if (Collision.push(c, x, z, r)) return true; return x < EDGE || z < EDGE || x > this.W - EDGE || z > this.D - EDGE; }
+  /** Something a car cannot drive over: taller than a hedge. */
+  stops(x: number, z: number, r: number): boolean { for (const c of this.near(x, z, r)) if (c.h > .86 && Collision.push(c, x, z, r)) return true; return x < EDGE || z < EDGE || x > this.W - EDGE || z > this.D - EDGE; }
   /** Anything above waist height standing between two points. */
   tall(x0: number, z0: number, x1: number, z1: number) { for (let i = 0; i <= 6; i++) { const x = x0 + (x1 - x0) * i / 6, z = z0 + (z1 - z0) * i / 6; for (const c of this.near(x, z, .1)) if (c.h > 1.2 && Collision.push(c, x, z, .1)) return true; } return false; }
   /** Moves a circle and slides it along whatever it touches. */

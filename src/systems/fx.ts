@@ -18,10 +18,10 @@ export class Fx {
   /** A thrown object on its arc. */
   lob(x: number, y: number, z: number, tx: number, tz: number, r: number) { const t = .1 + r * .055; this.bits.push({ x, y, z, vx: (tx - x) / t, vy: 4.9 * t - (y - .1) / t + .4, vz: (tz - z) / t, t, s: .13, c: 0x9a9488, glow: 0 }); }
   /** Lit fires near the survivor, redrawn every frame. */
-  fires: { x: number; y: number; z: number }[] = []; private t = 0;
+  fires: { x: number; y: number; z: number; inside?: boolean }[] = []; private t = 0;
   /** Tongues of flame: tapered strips that lean and lick, dark orange behind and pale yellow in the middle. */
-  private blaze(b: MeshBuilder, f: { x: number; y: number; z: number }) {
-    b.interior = false; const R = .7071; for (let i = 0; i < 9; i++) {
+  private blaze(b: MeshBuilder, f: { x: number; y: number; z: number; inside?: boolean }) {
+    b.interior = !!f.inside; const R = .7071; for (let i = 0; i < 9; i++) {
       const layer = i < 4 ? 0 : i < 7 ? 1 : 2, u = [(i - 1.5) * .11, (i - 5) * .1, (i - 7.5) * .07][layer], k = this.t * (5.5 + i * .7) + i * 2.1, h = ([.62, .46, .28][layer]) * (.72 + .3 * Math.sin(k) * Math.sin(k * .37 + i)) * (1 - Math.abs(u) * 1.6), w = [.085, .07, .05][layer], lean = Math.sin(k * .6) * .05, d = .05 + layer * .05, c = [0xd8481a, 0xff8c28, 0xffd870][layer], N = 4;
       for (let s = 0; s < N; s++) { const a = s / N, e = (s + 1) / N, wa = w * (s ? 1 - a * a : .6), we = w * (1 - e * e) + .004, xa = u + lean * a * a, xe = u + lean * e * e, P = (q: number, y: number): [number, number, number] => [f.x + q * R + d * R, f.y + y, f.z - q * R + d * R]; b.quad(P(xa - wa, h * a), P(xa + wa, h * a), P(xe + we, h * e), P(xe - we, h * e), [.6, .5, .6], [0, .1, .1, .1, .1, 0, 0, 0], L.plain, { tint: c, glow: 1 }); }
     }
