@@ -68,7 +68,7 @@ uniform mat4 uSunVP; uniform vec3 uSunDir,uSunCol,uSky,uBounce,uAmbIn; uniform f
 uniform vec3 uToCam,uCamR,uCamU;
 uniform vec4 uLP[${MAX_LIGHTS}]; uniform vec4 uLC[${MAX_LIGHTS}]; uniform vec4 uLB[${MAX_LIGHTS}]; uniform int uLN;
 uniform vec4 uFlash;  // dir.xz, intensity, -
-uniform float uWet,uRain,uSight,uInsideP,uSnowy;
+uniform float uWet,uRain,uSight,uInsideP; uniform vec2 uSkin; // alpha, hit flash
 ${VARY('in')}
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
 ${CUTTING}
@@ -102,6 +102,7 @@ void main(){
     }
   }
   if(cat==4 && uRoof<by) discard;
+  if(uSkin.x<by) discard;
   // keep the survivor readable behind houses and trees: dithered window through occluders
   if(occl||cat==4||wall||cat==7){
     vec3 c=rel-vec3(0.,.95,0.); float dv=dot(c,uToCam);
@@ -163,7 +164,7 @@ void main(){
   vec3 col=alb*lit;
   if(pud>0.){ float w2=vn(vW.xz*vec2(3.,5.)+uTime*.4); vec3 rf=uSky*(.2+.13*w2)+uSunCol*.03; float rp=step(.975,h21(floor(vW.xz*14.)+floor(uTime*9.)))*uRain; col=mix(col,rf*(1.+1.3*rp),pud*.72); }
   if(uRain>.05&&!inside&&up>.85&&cat!=5){ float s=h21(floor(vW.xz*11.)+floor(uTime*11.)*1.7); col+=step(1.-.006*uRain,s)*uSky*.28; }
-  col+=alb*vGlow*vGlow*6.;
+  col+=alb*vGlow*vGlow*6.; col=mix(col,vec3(.62,.2,.14)*(lit*.5+.2),uSkin.y*.42);
   if(cat==7){
     // glass
     float st=step(.55,fract((vW.y*1.1+(vW.x-vW.z)*.9)*1.15))*step(fract((vW.y*1.1+(vW.x-vW.z)*.9)*1.15),.72);
@@ -182,7 +183,7 @@ out vec2 vQ; void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexI
 export const POST_FS = /* glsl */ `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D uCol,uNrm; uniform highp sampler2D uDep;
-uniform vec2 uRes; uniform float uPPM,uFar,uTime,uFog,uRain,uFlashL,uNight,uInsideP,uFade,uAO; uniform vec3 uR,uU,uFw,uEye,uFogCol,uPlayer; uniform vec3 uHP[8]; uniform vec3 uHC[8]; uniform int uHN;
+uniform vec2 uRes; uniform float uPPM,uFar,uTime,uFog,uRain,uFlashL,uNight,uInsideP,uFade,uAO,uHurt; uniform vec3 uR,uU,uFw,uEye,uFogCol,uPlayer; uniform vec3 uHP[8]; uniform vec3 uHC[8]; uniform int uHN;
 in vec2 vQ; out vec4 o;
 float D(ivec2 p){ return texelFetch(uDep,clamp(p,ivec2(0),ivec2(uRes)-1),0).r*uFar; }
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
@@ -230,6 +231,7 @@ void main(){
   c=mix(c,c*c*(3.-2.*c),.32);
   c+=uFlashL*vec3(.2,.22,.27)*(inside?.35:1.);
   vec2 vg=(gl_FragCoord.xy/uRes-.5)*vec2(1.,.92); c*=1.-dot(vg,vg)*(.62+.5*uNight);
+  { float hv=smoothstep(.12,.55,dot(vg,vg)*1.6)*uHurt; c=mix(c,vec3(.34,.03,.02),hv*(.6+.25*h21(floor(gl_FragCoord.xy/3.)))); c=mix(c,vec3(dot(c,vec3(.4,.5,.1))),uHurt*.35); }
   c*=uFade;
   // gentle palette quantisation
   c=floor(c*46.+.5)/46.;

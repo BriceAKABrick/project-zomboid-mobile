@@ -1,7 +1,8 @@
 import { STRIDE, type Bounds } from '../render/mesh';
 import { L } from '../data/layers';
+import type { MeshKind } from '../data/items';
 import { Tex, hex, type RGB } from './textures';
-import { hash2, rng, vnoise } from '../core/math';
+import { hash2, rng, vnoise, type Rng } from '../core/math';
 
 export interface Appearance { sex: 'm' | 'f'; skin: number; hair: number; hairColor: number; beard: number; top: number; topColor: number; pants: number; shoes: number; pack: number; hat: number }
 export const SKINS = [0xe8bd98, 0xd9a67c, 0xc08a60, 0x9a6a46, 0x77503a, 0x563a2c];
@@ -18,24 +19,25 @@ export const DEFAULT_LOOK: Appearance = { sex: 'm', skin: 1, hair: 1, hairColor:
 export function randomLook(r: () => number): Appearance { const i = (n: number) => (r() * n) | 0, sex = r() < .5 ? 'm' : 'f'; return { sex, skin: i(SKINS.length), hair: sex === 'f' ? 2 + i(3) : i(6), hairColor: i(HAIR_COLORS.length), beard: sex === 'm' ? i(4) : 0, top: i(4), topColor: i(TOP_COLORS.length), pants: i(PANTS.length), shoes: i(SHOES.length), pack: i(3), hat: r() < .6 ? 0 : 1 + i(2) }; }
 
 /** Bone pivots in the bind pose, facing +z. Left is +x. */
-export const B = { pelvis: 0, spine: 1, chest: 2, head: 3, lua: 4, lfa: 5, lh: 6, rua: 7, rfa: 8, rh: 9, lt: 10, ls: 11, lf: 12, rt: 13, rs: 14, rf: 15, torch: 16 } as const;
-export const PARENT = [-1, 0, 1, 2, 2, 4, 5, 2, 7, 8, 0, 10, 11, 0, 13, 14, 9];
+export const B = { pelvis: 0, spine: 1, chest: 2, head: 3, lua: 4, lfa: 5, lh: 6, rua: 7, rfa: 8, rh: 9, lt: 10, ls: 11, lf: 12, rt: 13, rs: 14, rf: 15, torch: 16, weapon: 17 } as const;
+export const PARENT = [-1, 0, 1, 2, 2, 4, 5, 2, 7, 8, 0, 10, 11, 0, 13, 14, 6, 9];
 export function pivots(sex: 'm' | 'f'): [number, number, number][] {
   const sh = sex === 'm' ? .2 : .172, hp = sex === 'm' ? .092 : .1;
-  return [[0, .95, 0], [0, 1.06, 0], [0, 1.24, 0], [0, 1.52, 0], [sh, 1.43, 0], [sh + .012, 1.145, 0], [sh + .014, .895, 0], [-sh, 1.43, 0], [-sh - .012, 1.145, 0], [-sh - .014, .895, 0], [hp, .92, 0], [hp + .004, .5, 0], [hp + .004, .085, 0], [-hp, .92, 0], [-hp - .004, .5, 0], [-hp - .004, .085, 0], [-sh - .014, .82, 0]];
+  return [[0, .95, 0], [0, 1.06, 0], [0, 1.24, 0], [0, 1.52, 0], [sh, 1.43, 0], [sh + .012, 1.145, 0], [sh + .014, .895, 0], [-sh, 1.43, 0], [-sh - .012, 1.145, 0], [-sh - .014, .895, 0], [hp, .92, 0], [hp + .004, .5, 0], [hp + .004, .085, 0], [-hp, .92, 0], [-hp - .004, .5, 0], [-hp - .004, .085, 0], [sh + .014, .82, 0], [-sh - .014, .815, 0]];
 }
 type R4 = [number, number, number, number];
-const UV: Record<string, R4> = { head: [0, 0, 64, 40], torso: [64, 0, 128, 44], sleeve: [0, 40, 32, 76], leg: [32, 40, 64, 104], shoe: [64, 44, 96, 60], skin: [96, 44, 128, 60], pack: [64, 60, 96, 92], hair: [0, 76, 32, 108], hat: [96, 60, 128, 76], dark: [96, 76, 112, 92], lens: [112, 76, 128, 92] };
+const UV: Record<string, R4> = { head: [0, 0, 64, 40], torso: [64, 0, 128, 44], sleeve: [0, 40, 32, 76], leg: [32, 40, 64, 104], shoe: [64, 44, 96, 60], skin: [96, 44, 128, 60], pack: [64, 60, 96, 92], hair: [0, 76, 32, 108], hat: [96, 60, 128, 76], dark: [96, 76, 112, 92], lens: [112, 76, 128, 92], metal: [96, 92, 112, 108], wood: [112, 92, 128, 108] };
 interface Ring { y: number; x?: number; z?: number; rx: number; rz: number; a: number; b?: number; w?: number }
 
 class SkinBuilder {
+  constructor(private layer = L.human) {}
   buf = new ArrayBuffer(4000 * STRIDE); f = new Float32Array(this.buf); u = new Uint8Array(this.buf); i = new Int8Array(this.buf); n = 0;
   bounds: Bounds = { x0: -1, y0: 0, z0: -1, x1: 1, y1: 2, z1: 1 };
   v(p: number[], n: number[], uv: number[], a: number, b: number, w: number, t = 0xffffff) {
     if ((this.n + 1) * STRIDE > this.buf.byteLength) { const nb = new ArrayBuffer(this.buf.byteLength * 2); new Uint8Array(nb).set(this.u); this.buf = nb; this.f = new Float32Array(nb); this.u = new Uint8Array(nb); this.i = new Int8Array(nb); }
     const k = this.n * 8, o = this.n * STRIDE, l = Math.hypot(n[0], n[1], n[2]) || 1; this.f[k] = p[0]; this.f[k + 1] = p[1]; this.f[k + 2] = p[2];
     this.i[o + 12] = n[0] / l * 127; this.i[o + 13] = n[1] / l * 127; this.i[o + 14] = n[2] / l * 127; this.i[o + 15] = 0; this.f[k + 4] = uv[0]; this.f[k + 5] = uv[1];
-    this.u[o + 24] = t >> 16; this.u[o + 25] = t >> 8; this.u[o + 26] = t; this.u[o + 27] = 255; this.u[o + 28] = a; this.u[o + 29] = b; this.u[o + 30] = w * 255; this.u[o + 31] = L.human; this.n++;
+    this.u[o + 24] = t >> 16; this.u[o + 25] = t >> 8; this.u[o + 26] = t; this.u[o + 27] = 255; this.u[o + 28] = a; this.u[o + 29] = b; this.u[o + 30] = w * 255; this.u[o + 31] = this.layer; this.n++;
   }
   face(P: number[][], N: number[][], T: number[][], S: [number, number, number][], tint?: number) {
     const [a, b, c] = P, x = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), y = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), z = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
@@ -62,8 +64,8 @@ class SkinBuilder {
 
 /** How far each haircut stands off the scalp. */
 const H0 = (h: number) => (h === 1 ? -.003 : h === 2 ? .004 : .002);
-export function humanMesh(A: Appearance) {
-  const b = new SkinBuilder(), P = pivots(A.sex), m = A.sex === 'm', k = m ? 1 : .92, bulky = A.top === 3 ? 0 : A.top === 0 ? .008 : .018;
+export function humanMesh(A: Appearance, layer = L.human, weapon: MeshKind | null = null, zombie = false) {
+  const b = new SkinBuilder(layer), P = pivots(A.sex), m = A.sex === 'm', k = m ? 1 : .92, bulky = A.top === 3 ? 0 : A.top === 0 ? .008 : .018;
   // head and neck
   b.loft([{ y: 1.6, rx: .056, rz: .058, z: -.005, a: B.head }, { y: 1.5, rx: .054, rz: .056, z: -.012, a: B.head, b: B.chest, w: .5 }, { y: 1.44, rx: .07 * k, rz: .062, z: -.014, a: B.chest }], UV.skin, 8, false);
   b.loft([{ y: 1.785, rx: .035, rz: .045, z: -.005, a: B.head }, { y: 1.77, rx: .068, rz: .078, z: -.004, a: B.head }, { y: 1.725, rx: .087, rz: .101, a: B.head }, { y: 1.67, rx: .09, rz: .105, z: .002, a: B.head }, { y: 1.615, rx: .083, rz: .097, z: .006, a: B.head }, { y: 1.565, rx: .066, rz: .078, z: .014, a: B.head }, { y: 1.535, rx: .04, rz: .046, z: .026, a: B.head }], UV.head, 12);
@@ -103,16 +105,48 @@ export function humanMesh(A: Appearance) {
   }
   // packs sit on the chest bone with straps over the shoulders
   if (A.pack) { const big = A.pack === 2, y0 = big ? .98 : 1.06, y1 = big ? 1.5 : 1.44, d = big ? .2 : .15, w = big ? .15 : .135, z = -.1 - q; b.box(-w, y0, z - d, w, y1, z, UV.pack, B.chest, undefined, .018); b.box(-w * .78, y0 + .03, z - d - .055, w * .78, y0 + (big ? .2 : .19), z - d + .01, UV.pack, B.chest, 0xdcdcdc, .012); if (big) { b.loft([{ y: 1.51, x: 0, z: z - .1, rx: .17, rz: .06, a: B.chest }, { y: 1.62, x: 0, z: z - .1, rx: .17, rz: .06, a: B.chest }], UV.pack, 8, true, 0x9aa088); } for (const s of [-1, 1]) { b.box(s * .1 - .017, 1.2, .1 + q, s * .1 + .017, 1.46, .125 + q, UV.dark, B.chest); b.box(s * .1 - .017, 1.45, -.11, s * .1 + .017, 1.492 + q, .115 + q, UV.dark, B.chest); } }
-  // flashlight in the right hand; its bone collapses to nothing when it is off
-  { const x = P[B.torch][0]; b.loft([{ y: .9, x, rx: .017, rz: .017, a: B.torch, z: .012 }, { y: .74, x, rx: .017, rz: .017, a: B.torch, z: .012 }, { y: .71, x, rx: .031, rz: .031, a: B.torch, z: .012 }, { y: .675, x, rx: .031, rz: .031, a: B.torch, z: .012 }], UV.dark, 8, false); b.loft([{ y: .7, x, rx: .029, rz: .029, a: B.torch, z: .012 }, { y: .676, x, rx: .029, rz: .029, a: B.torch, z: .012 }], UV.lens, 8); }
+  if (weapon) weaponMesh(b, weapon, P[B.weapon][0], P[B.weapon][1]);
+  // flashlight in the left hand; its bone collapses to nothing when it is off
+  if (!zombie) { const x = P[B.torch][0]; b.loft([{ y: .9, x, rx: .017, rz: .017, a: B.torch, z: .012 }, { y: .74, x, rx: .017, rz: .017, a: B.torch, z: .012 }, { y: .71, x, rx: .031, rz: .031, a: B.torch, z: .012 }, { y: .675, x, rx: .031, rz: .031, a: B.torch, z: .012 }], UV.dark, 8, false); b.loft([{ y: .7, x, rx: .029, rz: .029, a: B.torch, z: .012 }, { y: .676, x, rx: .029, rz: .029, a: B.torch, z: .012 }], UV.lens, 8); }
   return b;
 }
 
+/** Things held in the right hand. Long weapons run along +z (upright when the arm is out); gun barrels run down the arm. */
+function weaponMesh(b: SkinBuilder, k: MeshKind, x: number, y: number) {
+  const W = UV.wood, M = UV.metal, B0 = B.weapon, rod = (z0: number, z1: number, r: number, uv: R4, t: number, r2 = r) => b.box(x - r, y - r2, z0, x + r, y + r2, z1, uv, B0, t, Math.min(r, r2) * .3), bx = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, uv: R4, t: number) => b.box(x + x0, y + y0, z0, x + x1, y + y1, z1, uv, B0, t);
+  if (k === 'knife') { rod(-.06, .06, .014, UV.dark, 0xffffff); bx(-.005, -.02, .06, .005, .022, .25, M, 0xffffff); }
+  if (k === 'driver') { rod(-.06, .05, .017, W, 0xc8402c); rod(.05, .2, .006, M, 0xd0d4d4); }
+  if (k === 'hammer') { rod(-.08, .27, .015, W, 0xc08a50); bx(-.02, -.09, .25, .02, .08, .295, M, 0x9aa0a4); }
+  if (k === 'wrench') { rod(-.08, .28, .019, M, 0xc04a34); bx(-.016, -.05, .27, .016, .05, .37, M, 0xb0b4b4); }
+  if (k === 'pin') { rod(-.08, .02, .013, W, 0x9a6a44); rod(.02, .3, .032, W, 0xe0b478); rod(.3, .38, .013, W, 0x9a6a44); }
+  if (k === 'pan') { rod(-.08, .16, .014, UV.dark, 0xffffff); bx(-.14, -.02, .16, .14, .025, .44, M, 0x55585c); bx(-.12, .012, .18, .12, .03, .42, M, 0x77797c); }
+  if (k === 'plank') rod(-.16, .92, .016, W, 0xc8a06a, .055);
+  if (k === 'club') { rod(-.12, .14, .015, UV.dark, 0xffffff); rod(.14, .92, .008, M, 0xd0d4d4); bx(-.018, -.09, .9, .018, .02, .95, M, 0x9aa0a4); }
+  if (k === 'bat') { rod(-.12, -.09, .026, W, 0x9a6a3c); rod(-.09, .2, .016, W, 0xa8743c); rod(.2, .46, .026, W, 0xd8a058); rod(.46, .74, .035, W, 0xd8a058); }
+  if (k === 'crowbar') { rod(-.14, .5, .013, M, 0xb83c2c); bx(-.013, -.07, .48, .013, .013, .51, M, 0xb83c2c); }
+  if (k === 'axe') { rod(-.1, .36, .016, W, 0xb8824a); bx(-.014, -.15, .28, .014, .04, .38, M, 0x8a9094); bx(-.006, -.18, .27, .006, -.14, .39, M, 0xe0e4e4); }
+  if (k === 'revolver') { bx(-.013, -.03, -.05, .013, .04, .02, W, 0x7a5034); bx(-.018, -.09, .0, .018, -.02, .05, M, 0x5c6066); bx(-.01, -.24, .015, .01, -.09, .04, M, 0x4a4e54); }
+  if (k === 'shotgun') { bx(-.017, .02, -.07, .017, .28, -.01, W, 0x8a5a38); bx(-.02, -.14, -.04, .02, .03, .02, M, 0x4a4e54); bx(-.012, -.72, -.01, .012, -.14, .016, M, 0x3e4246); bx(-.02, -.46, -.045, .02, -.24, -.008, W, 0x8a5a38); }
+}
+const mix = (a: number, b: number, k: number) => { const p = hex(a), q = hex(b); return (Math.round(p[0] + (q[0] - p[0]) * k) << 16) | (Math.round(p[1] + (q[1] - p[1]) * k) << 8) | Math.round(p[2] + (q[2] - p[2]) * k); };
+/** Turns a finished survivor texture into a corpse: grime, torn cloth, old blood, clouded eyes. */
+function rot(t: Tex, stage: number, r: Rng, skin: number, sh: (c: number | RGB, k: number) => RGB) {
+  for (let i = 0; i < t.d.length; i += 4) { const l = t.d[i] * .3 + t.d[i + 1] * .55 + t.d[i + 2] * .15, k = [.22, .38, .52][stage], g = [.9, .8, .7][stage] * (.93 + hash2(i >> 2, 7, stage) * .12); t.d[i] = (t.d[i] + (l * 1.04 - t.d[i]) * k) * g; t.d[i + 1] = (t.d[i + 1] + (l - t.d[i + 1]) * k) * g; t.d[i + 2] = (t.d[i + 2] + (l * .82 - t.d[i + 2]) * k) * g; }
+  const blood = [0x3a0c0a, 0x521410, 0x681c14, 0x2c0a08].map(hex), splat = (a: R4, x: number, y: number, R: number) => { for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (Math.hypot(i, j) < R * (.55 + r() * .5)) { const X = Math.round(x + i), Y = Math.round(y + j); if (X >= a[0] && X < a[2] && Y >= a[1] && Y < a[3]) t.px(X, Y, blood[(r() * 4) | 0]); } }, drip = (a: R4, x: number, y: number, n: number) => { for (let i = 0; i < n && y + i < a[3]; i++) if (r() < .9) t.px(x, y + i, blood[(r() * 3) | 0]); };
+  for (let i = 0; i < 2 + stage * 2; i++) { const a = UV.torso, x = a[0] + 16 + r() * 32, y = a[1] + 4 + r() * 30, R = 3 + r() * 5; for (let j = -R; j < R; j++) for (let k = -R; k < R; k++) if (Math.hypot(k, j * 1.4) < R * (.5 + r() * .5)) t.px(Math.round(x + k), Math.min(a[3] - 1, Math.max(a[1], Math.round(y + j))), sh(skin, .7 + r() * .3)); }
+  splat(UV.torso, 96 + (r() - .5) * 14, 8 + r() * 14, 7 + stage * 2); for (let i = 0; i < 9; i++) drip(UV.torso, (84 + r() * 24) | 0, (10 + r() * 14) | 0, 5 + r() * 18); splat(UV.sleeve, 16 + (r() - .5) * 20, 66, 7); splat(UV.sleeve, r() * 32, 48, 4); splat(UV.leg, 32 + r() * 32, 60 + r() * 34, 6); splat(UV.leg, 32 + r() * 32, 48 + r() * 20, 5); splat(UV.skin, 112, 52, 6); splat(UV.skin, 120, 48, 4);
+  // jaw and mouth
+  splat(UV.head, 32, 30, 5 + stage); for (let i = 0; i < 6; i++) drip(UV.head, 26 + ((r() * 12) | 0), 30, 9); for (const s of [-1, 1]) for (const x of [4, 5]) { const X = s > 0 ? 32 + x : 31 - x; t.px(X, 17, [206, 202, 178]); t.px(X, 18, [176, 172, 146]); t.px(X, 16, [40, 28, 24]); t.px(X, 19, [58, 40, 34]); t.px(X + s, 18, [48, 32, 28]); }
+  if (stage === 2) { splat(UV.head, 40 + r() * 8, 14, 5); for (let y = 76; y < 108; y++) for (let x = 0; x < 32; x++) if (hash2(x >> 1, y >> 2, 9) < .45) t.px(x, y, sh(skin, .72)); }
+}
+/** The dozen kinds of dead you meet, three stages of decay each. */
+export function zombieLook(v: number): Appearance { const r = rng(900 + v * 31), sex = v % 2 ? 'f' : 'm', i = (n: number) => (r() * n) | 0; return { sex, skin: i(SKINS.length), hair: sex === 'f' ? 2 + i(3) : i(6), hairColor: i(HAIR_COLORS.length), beard: sex === 'm' ? i(4) : 0, top: [0, 3, 1, 3, 2, 0, 3, 1, 0, 3, 2, 1][v], topColor: (v * 3 + 1) % TOP_COLORS.length, pants: i(PANTS.length), shoes: i(SHOES.length), pack: v === 7 ? 1 : 0, hat: v === 4 || v === 10 ? 1 : 0 }; }
+
 /** Paints skin, face and clothes for one survivor. */
-export function humanTexture(A: Appearance): Tex {
-  const t = new Tex(), r = rng(77), sh = (c: number | RGB, k: number): RGB => { const h = typeof c === 'number' ? hex(c) : c; return [h[0] * k, h[1] * k, h[2] * k]; };
+export function humanTexture(A: Appearance, dead?: { stage: number; seed: number }): Tex {
+  const t = new Tex(), r = rng(dead ? dead.seed : 77), sh = (c: number | RGB, k: number): RGB => { const h = typeof c === 'number' ? hex(c) : c; return [h[0] * k, h[1] * k, h[2] * k]; };
   const area = (a: R4, f: (x: number, y: number, w: number, h: number) => RGB) => { for (let y = a[1]; y < a[3]; y++) for (let x = a[0]; x < a[2]; x++) t.px(x, y, f(x - a[0], y - a[1], a[2] - a[0], a[3] - a[1])); };
-  const skin = SKINS[A.skin], hc = HAIR_COLORS[A.hairColor], top = TOP_COLORS[A.topColor], pants = PANTS[A.pants], n = (x: number, y: number, s: number) => vnoise(x * .4, y * .4, s) - .5;
+  const skin = dead ? mix(SKINS[A.skin], [0x9a9a84, 0x7c8468, 0x5c5644][dead.stage], [.6, .72, .84][dead.stage]) : SKINS[A.skin], hc = HAIR_COLORS[A.hairColor], top = TOP_COLORS[A.topColor], pants = PANTS[A.pants], n = (x: number, y: number, s: number) => vnoise(x * .4, y * .4, s) - .5;
   area(UV.skin, (x, y) => sh(skin, .97 + n(x, y, 1) * .08));
   area(UV.head, (x, y, w, h) => { const v = y / h, f = Math.abs(x - w / 2 + .5) / w; return sh(skin, (1.03 - v * .1 - f * .12) + n(x, y, 2) * .05); });
   { // face: centre column is x=32, rows 0..40 run crown to chin
@@ -133,6 +167,7 @@ export function humanTexture(A: Appearance): Tex {
   area(UV.leg, (x, y, w, h) => { const f = Math.abs(x - w / 2); let k = 1 + n(x, y * .6, 12) * .24 + (hash2(x, y, 13) - .5) * .1; if (x === 8 || x === 24) k *= .76; if (y > 24 && y < 34 && f < 6) k *= 1.14; if (y > h - 5) k *= .74; if (y < 2) return hex(0x3a2a1e); if (y < 4 && f < 2) return hex(0xb8a468); return sh(pants, k); });
   area(UV.shoe, (x, y, w) => sh(SHOES[A.shoes], (.9 + n(x, y, 14) * .3) * (Math.abs(x - w / 2) < 3 && y % 3 === 0 ? 1.5 : 1)));
   area(UV.pack, (x, y, w, h) => { const c = A.pack === 2 ? 0x5c6848 : 0x40566c, e = x < 2 || y < 2 || x > w - 3 || y > h - 3; if (y > 7 && y < 10) return sh(c, .55); if (Math.abs(x - w / 2) < 2 && y > 8 && y < 16) return [150, 140, 116]; return sh(c, (e ? .74 : 1) + n(x, y, 15) * .22); });
-  area(UV.hat, (x, y) => A.hat === 2 ? sh(0x6a4438, (x % 3 ? 1 : .76) + n(x, y, 16) * .1) : sh(0x394a5c, .95 + n(x, y, 16) * .2)); area(UV.dark, () => hex(0x26251f)); area(UV.lens, () => [255, 250, 226]); void r;
+  area(UV.hat, (x, y) => A.hat === 2 ? sh(0x6a4438, (x % 3 ? 1 : .76) + n(x, y, 16) * .1) : sh(0x394a5c, .95 + n(x, y, 16) * .2)); area(UV.dark, () => hex(0x26251f)); area(UV.lens, () => [255, 250, 226]); area(UV.metal, (x, y) => { const v = 214 + (hash2(x, y >> 2, 21) - .5) * 34; return [v, v, v * .98]; }); area(UV.wood, (x, y) => { const v = 220 + (vnoise(x * .3, y * 1.4, 22) - .5) * 70; return [v, v * .98, v * .94]; });
+  if (dead) rot(t, dead.stage, r, skin, sh);
   return t;
 }

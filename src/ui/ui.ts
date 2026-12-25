@@ -1,35 +1,44 @@
-import { ICON, SHIELD } from './icons';
+import { ICON, MOOD, SHIELD } from './icons';
+import { E } from './dom';
+import { PackUI } from './pack';
+import { iconURL } from '../art/icons';
+import { DEFAULT_RULES, type Rules, type Session } from '../game/session';
+import { def } from '../systems/inventory';
+import type { Mood } from '../systems/body';
 import { BEARDS, HAIR_COLORS, HAIR_STYLES, HATS, PACKS, PANTS, SHOES, SKINS, TOPS, TOP_COLORS, type Appearance } from '../art/human';
 import type { SaveGame } from '../save/save';
 import type { Act } from '../world/interact';
 import type { PixelSize, Quality } from '../render/renderer';
 
-export interface Settings { volume: number; vibrate: boolean; quality: 'auto' | Quality; pixel: PixelSize; scale: number; opacity: number; fps: boolean; layout: Record<string, [number, number]> }
-export const DEFAULTS: Settings = { volume: .8, vibrate: true, quality: 'auto', pixel: 'standard', scale: 1, opacity: .9, fps: false, layout: {} };
+export interface Settings { volume: number; vibrate: boolean; quality: 'auto' | Quality; pixel: PixelSize; scale: number; opacity: number; fps: boolean; layout: Record<string, [number, number]>; /** bumped when the default button map changes, so old custom positions cannot overlap new buttons */ lay: number }
+export const DEFAULTS: Settings = { volume: .8, vibrate: true, quality: 'auto', pixel: 'standard', scale: 1, opacity: .9, fps: false, layout: {}, lay: 2 };
 export interface Host {
   settings: Settings; applySettings(): void; blip(): void;
-  openCreator(slot: number): void; setLook(a: Appearance): void; spin(d: number): void; begin(name: string, dayLength: number): void; randomLook(): Appearance;
+  openCreator(slot: number): void; setLook(a: Appearance): void; spin(d: number): void; begin(name: string, dayLength: number, rules: Rules): void; randomLook(): Appearance;
   load(slot: number): void; deleteSave(slot: number): Promise<void>; slots(): Promise<(SaveGame | null)[]>; persistent(): boolean;
-  pause(): void; resume(): void; quit(): void; act(i: number): void; run(): void; sneak(): void; torch(): void; describe(s: SaveGame): string;
+  pause(): void; resume(): void; quit(): void; act(i: number): void; run(): void; sneak(): void; torch(): void; attack(down: boolean): void; shove(): void; aim(): void; bag(): void; wield(i: number): void; describe(s: SaveGame): string;
 }
-const E = <K extends keyof HTMLElementTagNameMap>(tag: K, p: Record<string, unknown> = {}, ...kids: (Node | string)[]) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(p)) { if (k === 'html') e.innerHTML = String(v); else if (k.startsWith('on')) e.addEventListener(k.slice(2), v as EventListener); else if (v !== false) e.setAttribute(k, v === true ? '' : String(v)); } e.append(...kids); return e; };
 const hexc = (n: number) => '#' + n.toString(16).padStart(6, '0');
 /** Default thumb positions, measured in px from the bottom-right corner to the button centre. */
-const BTN: Record<string, { x: number; y: number; d: number; icon: string; label: string }> = { bAct: { x: 74, y: 78, d: 92, icon: '', label: 'Interact' }, bRun: { x: 172, y: 56, d: 62, icon: ICON.run, label: 'Sprint' }, bSneak: { x: 158, y: 134, d: 58, icon: ICON.sneak, label: 'Sneak' }, bTorch: { x: 60, y: 172, d: 52, icon: ICON.torch, label: 'Flashlight' } };
+const BTN: Record<string, { x: number; y: number; d: number; icon: string; label: string }> = {
+  bAtk: { x: 70, y: 70, d: 92, icon: ICON.fist, label: 'Attack' }, bAct: { x: 167, y: 56, d: 76, icon: '', label: 'Interact' }, bShove: { x: 54, y: 162, d: 56, icon: ICON.shove, label: 'Shove' }, bAim: { x: 134, y: 144, d: 56, icon: ICON.aim, label: 'Aim' },
+  bRun: { x: 245, y: 44, d: 56, icon: ICON.run, label: 'Sprint' }, bSneak: { x: 222, y: 114, d: 50, icon: ICON.sneak, label: 'Sneak' }, bTorch: { x: 112, y: 212, d: 46, icon: ICON.torch, label: 'Flashlight' }, bBag: { x: 50, y: 230, d: 50, icon: ICON.bag, label: 'Inventory' },
+};
 
 /** All DOM: HUD, touch buttons and menus. It knows nothing about the simulation beyond the Host interface. */
 export class UI {
-  root = document.getElementById('ui')!; hud = E('div', { id: 'hud', class: 'hide' }); private watch = E('div', { id: 'watch' }); private place = E('div', { id: 'place', role: 'status' }); private sayEl = E('div', { id: 'say', role: 'status' }); private fpsEl = E('div', { id: 'fps' }); private alt = E('div', { id: 'alt' }); private stick = E('div', { id: 'stick', class: 'touch' }, E('div')); private btn: Record<string, HTMLButtonElement> = {}; private scr: HTMLElement | null = null; private sayT = 0; private placeT = 0; private actKey = ''; private last = '';
+  root = document.getElementById('ui')!; hud = E('div', { id: 'hud', class: 'hide' }); private watch = E('div', { id: 'watch' }); private place = E('div', { id: 'place', role: 'status' }); private sayEl = E('div', { id: 'say', role: 'status' }); private fpsEl = E('div', { id: 'fps' }); private alt = E('div', { id: 'alt' }); private stick = E('div', { id: 'stick', class: 'touch' }, E('div')); private btn: Record<string, HTMLButtonElement> = {}; private scr: HTMLElement | null = null; private sayT = 0; private placeT = 0; private actKey = ''; private bars = E('div', { id: 'bars' }, E('i', { class: 'hp' }), E('i', { class: 'st' })); private moods = E('div', { id: 'moods' }); private hot = E('div', { id: 'hot' }); private prog = E('div', { id: 'prog' }, E('span'), E('i')); private ret = E('div', { id: 'ret' }); private moodKey = ''; private hotKey = ''; pack: PackUI; private last = '';
   constructor(private h: Host) {
     for (const [id, b] of Object.entries(BTN)) { const e = E('button', { id, class: 'tb touch', 'aria-label': b.label, html: b.icon }); this.btn[id] = e; this.hud.append(e); }
     const press = (id: string, f: () => void) => this.btn[id].addEventListener('pointerdown', ev => { if (document.body.classList.contains('editing')) return; ev.preventDefault(); ev.stopPropagation(); f(); });
-    press('bAct', () => h.act(0)); press('bRun', () => h.run()); press('bSneak', () => h.sneak()); press('bTorch', () => h.torch());
-    this.hud.append(this.watch, this.place, this.sayEl, this.fpsEl, this.alt, this.stick, E('div', { id: 'rot' }, 'Turn your phone sideways for the full view'), E('div', { id: 'keys', html: '<b>WASD</b> move &nbsp;<b>Shift</b> sprint &nbsp;<b>C</b> sneak<br><b>E</b> interact &nbsp;<b>Q</b> second action &nbsp;<b>F</b> flashlight<br><b>Wheel</b> zoom &nbsp;<b>Esc</b> menu' }), E('button', { id: 'menuBtn', 'aria-label': 'Pause menu', html: ICON.menu, onclick: () => h.pause() }));
+    press('bAct', () => h.act(0)); press('bShove', () => h.shove()); press('bAim', () => h.aim()); press('bBag', () => h.bag()); press('bAtk', () => h.attack(true)); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) this.btn.bAtk.addEventListener(n, () => h.attack(false)); this.btn.bAtk.addEventListener('pointerdown', e => { try { this.btn.bAtk.setPointerCapture(e.pointerId); } catch { /* synthetic */ } }); this.pack = new PackUI(this.hud, () => document.body.classList.remove('bagging'), () => h.blip()); press('bRun', () => h.run()); press('bSneak', () => h.sneak()); press('bTorch', () => h.torch());
+    this.hud.append(this.watch, this.bars, this.moods, this.hot, this.prog, this.ret, this.place, this.sayEl, this.fpsEl, this.alt, this.stick, E('div', { id: 'rot' }, 'Turn your phone sideways for the full view'), E('div', { id: 'keys', html: '<b>Click</b> or <b>Space</b> attack &nbsp;<b>V</b> shove &nbsp;<b>Right mouse</b> aim &nbsp;<b>R</b> reload<br><b>E</b> interact &nbsp;<b>Q</b> second action &nbsp;<b>Tab</b> inventory &nbsp;<b>1-4</b> weapons<br><b>Shift</b> sprint &nbsp;<b>C</b> sneak &nbsp;<b>F</b> flashlight' }), E('button', { id: 'menuBtn', 'aria-label': 'Pause menu', html: ICON.menu, onclick: () => h.pause() }));
     this.root.append(this.hud); this.layout(); addEventListener('resize', () => this.layout());
   }
   layout() {
     const s = this.h.settings; document.documentElement.style.setProperty('--op', String(s.opacity));
-    for (const [id, b] of Object.entries(BTN)) { const [ox, oy] = s.layout[id] ?? [b.x * s.scale, b.y * s.scale], d = b.d * s.scale, W = innerWidth, H = innerHeight, x = Math.max(d / 2 + 4, Math.min(W - d / 2 - 4, ox)), y = Math.max(d / 2 + 4, Math.min(H - d / 2 - 4, oy)), e = this.btn[id]; e.style.setProperty('--d', String(d)); e.style.right = `calc(${x - d / 2}px + var(--sr))`; e.style.bottom = `calc(${y - d / 2}px + var(--sb))`; if (id === 'bAct') { this.alt.style.right = `calc(${x - d / 2}px + var(--sr))`; this.alt.style.bottom = `calc(${y + d / 2 + 76 * s.scale}px + var(--sb))`; } }
+    for (const [id, b] of Object.entries(BTN)) { const [ox, oy] = s.layout[id] ?? [b.x * s.scale, b.y * s.scale], d = b.d * s.scale, W = innerWidth, H = innerHeight, x = Math.max(d / 2 + 4, Math.min(W - d / 2 - 4, ox)), y = Math.max(d / 2 + 4, Math.min(H - d / 2 - 4, oy)), e = this.btn[id]; e.style.setProperty('--d', String(d)); e.style.right = `calc(${x - d / 2}px + var(--sr))`; e.style.bottom = `calc(${y - d / 2}px + var(--sb))`; if (id === 'bAct') { { const r = Math.min(257 * s.scale, W * .46); this.alt.style.right = `calc(${r}px + var(--sr))`; this.alt.style.bottom = 'calc(66px + var(--sb))'; this.alt.style.maxWidth = `calc(${W - r - 176}px - var(--sl) - var(--sr))`; } } }
+    { const W = innerWidth, need = 283 * s.scale, tight = W > innerHeight && W / 2 - 101 < need; this.hot.style.left = tight ? 'auto' : ''; this.hot.style.right = tight ? `${need}px` : ''; this.hot.style.transform = tight ? 'none' : ''; }
     this.stickRest();
   }
   private stickRest() { this.stick.className = 'touch'; this.stick.style.left = 'calc(104px + var(--sl))'; this.stick.style.top = 'auto'; this.stick.style.bottom = 'calc(34px + var(--sb))'; this.stick.style.marginTop = '0'; (this.stick.firstChild as HTMLElement).style.transform = ''; }
@@ -39,25 +48,38 @@ export class UI {
   fps(t: string) { if (this.fpsEl.textContent !== t) this.fpsEl.textContent = t; }
   say(t: string) { this.sayEl.textContent = t; this.sayEl.classList.add('on'); clearTimeout(this.sayT); this.sayT = window.setTimeout(() => this.sayEl.classList.remove('on'), 2600); }
   placeName(a: string, b: string) { this.place.replaceChildren(a, E('small', {}, b)); this.place.classList.add('on'); clearTimeout(this.placeT); this.placeT = window.setTimeout(() => this.place.classList.remove('on'), 2400); }
-  toggles(run: boolean, sneak: boolean, torch: boolean) { for (const [id, v] of [['bRun', run], ['bSneak', sneak], ['bTorch', torch]] as const) { this.btn[id].classList.toggle('on', v); this.btn[id].setAttribute('aria-pressed', String(v)); } }
+  toggles(run: boolean, sneak: boolean, torch: boolean, aim: boolean) { for (const [id, v] of [['bRun', run], ['bSneak', sneak], ['bTorch', torch], ['bAim', aim]] as const) { this.btn[id].classList.toggle('on', v); this.btn[id].setAttribute('aria-pressed', String(v)); } }
   actions(list: Act[]) {
     const key = list.map(a => a.key + a.label).join('|') + document.body.classList.contains('desk'); if (key === this.actKey) return; this.actKey = key; const a = list[0], b = this.btn.bAct;
     b.classList.toggle('idle', !a); b.innerHTML = a ? ICON[a.icon] + `<i>${a.label}</i>` : ''; b.setAttribute('aria-label', a ? a.label : 'Nothing to interact with');
     const desk = document.body.classList.contains('desk');
     this.alt.replaceChildren(...list.slice(desk ? 0 : 1, 3).map((x, i) => E('button', { html: ICON[x.icon] + (desk && i < 2 ? `<b style="color:var(--sign)">${'EQ'[i]}</b> ` : '') + x.label, onpointerdown: (e: Event) => { e.preventDefault(); e.stopPropagation(); this.h.act(desk ? i : i + 1); } })));
-    if (desk) { this.alt.style.right = '18px'; this.alt.style.bottom = '108px'; }
+    if (desk) { this.alt.style.right = '18px'; this.alt.style.bottom = '108px'; this.alt.style.maxWidth = 'none'; }
+  }
+  openBag(s: Session, c?: Parameters<PackUI['show']>[1], tab?: 'items' | 'body') { document.body.classList.add('bagging'); this.pack.show(s, c, tab); }
+  /** Everything on the HUD that follows the survivor's state. Cheap: the DOM is touched only on change. */
+  status(s: Session, moods: Mood[], reticle: { x: number; y: number; r: number } | null) {
+    const b = s.body.s, hp = this.bars.children[0] as HTMLElement, st = this.bars.children[1] as HTMLElement, h1 = (b.hp / 100).toFixed(2), h2 = (b.stamina / 100).toFixed(2); if (hp.dataset.v !== h1) { hp.dataset.v = h1; hp.style.setProperty('--c', h1); hp.classList.toggle('full', b.hp > 99.5); } if (st.dataset.v !== h2) { st.dataset.v = h2; st.style.setProperty('--c', h2); st.classList.toggle('full', b.stamina > 97); }
+    const mk = moods.map(m => m.key + m.level).join(); if (mk !== this.moodKey) { this.moodKey = mk; this.moods.replaceChildren(...moods.map(m => E('button', { class: `m${m.level}`, 'aria-label': m.name, title: m.name, html: MOOD[m.key], onclick: () => this.say(`${m.name}.${m.tip ? ' ' + m.tip + '.' : ''}`) }))); }
+    const arms = s.arms.slice(0, 4), hk = arms.map(i => i.id + (i === s.hand) + (i.a ?? '') + Math.ceil((i.c ?? 1) * 10)).join() + this.root.dataset.x; if (hk !== this.hotKey) { this.hotKey = hk; this.hot.replaceChildren(...arms.map((i, n) => E('button', { class: i === s.hand ? 'on' : '', 'aria-label': `${def(i).name}${i === s.hand ? ', in hand' : ''}`, onpointerdown: (e: Event) => { e.preventDefault(); e.stopPropagation(); this.h.wield(n); } }, E('img', { src: iconURL(i.id), alt: '', draggable: false }), ...(def(i).weapon!.gun ? [E('b', {}, String(i.a ?? 0))] : []), E('i', { style: `--c:${i.c ?? 1}` })))); const w = s.hand ? def(s.hand).weapon : null, ic = !w ? ICON.fist : w.gun ? (s.hand!.a ? ICON.gun : ICON.reload) : w.style === 'stab' ? ICON.stab : ICON.swing; if (this.btn.bAtk.innerHTML !== ic) this.btn.bAtk.innerHTML = ic; }
+    const t = s.task; this.prog.classList.toggle('on', !!t); if (t) { if (this.prog.firstChild!.textContent !== t.label) this.prog.firstChild!.textContent = t.label; (this.prog.lastChild as HTMLElement).style.setProperty('--c', String(Math.min(1, t.t / t.dur))); }
+    this.ret.style.display = reticle ? 'block' : 'none'; if (reticle) { this.ret.style.transform = `translate(${reticle.x.toFixed(1)}px,${reticle.y.toFixed(1)}px)`; this.ret.style.setProperty('--r', reticle.r.toFixed(1) + 'px'); } this.pack.tick();
+  }
+  sleepShade(on: boolean) { this.hud.classList.toggle('asleep', on); }
+  death(o: { name: string; lasted: string; kills: number; cause: string; perma: boolean }) {
+    this.pack.close(); this.play(false); this.open(E('div', { class: 'scr dead' }, E('div', { class: 'col' }, E('h1', { class: 'fate' }, `${o.name} is dead`), E('dl', {}, E('dt', {}, 'Lasted'), E('dd', {}, o.lasted), E('dt', {}, 'Put down'), E('dd', {}, o.kills === 1 ? '1 of them' : `${o.kills} of them`), E('dt', {}, 'Cause'), E('dd', {}, o.cause)), this.mi('New survivor', () => this.h.openCreator(0), { pri: true }), ...(o.perma ? [] : [this.mi('Load last save', () => this.h.load(0))]), this.mi('Main menu', () => this.h.quit()))));
   }
   private open(e: HTMLElement) { this.scr?.remove(); this.scr = e; this.root.append(e); }
   closeScreen() { this.scr?.remove(); this.scr = null; }
   get screenOpen() { return !!this.scr; }
-  play(on: boolean) { this.hud.classList.toggle('hide', !on); document.body.classList.toggle('playing', on); }
+  play(on: boolean) { if (!on) this.pack.close(); this.hud.classList.toggle('hide', !on); document.body.classList.toggle('playing', on); }
   private mi(t: string, f: () => void, o: { small?: string; pri?: boolean; off?: boolean } = {}) { return E('button', { class: 'mi' + (o.pri ? ' pri' : ''), disabled: !!o.off, onclick: () => { this.h.blip(); f(); } }, t, ...(o.small ? [E('small', {}, o.small)] : [])); }
 
   async title() {
     this.play(false); const s = await this.h.slots(), used = s.filter((x): x is SaveGame => !!x).sort((a, b) => b.updated - a.updated)[0], free = s.findIndex(x => !x) + 1;
     this.open(E('div', { class: 'scr shade', id: 'title' }, E('div', { class: 'col' }, E('h1', { class: 'logo', html: SHIELD + '<span>DEAD<br>COUNTY</span>' }), E('p', { class: 'tag' }, 'Nobody is coming. See how long you last.'),
       ...(used ? [this.mi('Continue', () => this.h.load(used.slot), { pri: true, small: this.h.describe(used) })] : []), this.mi('New survivor', () => (free ? this.h.openCreator(free) : void this.saves(true)), { pri: !used }), ...(used ? [this.mi('Saved games', () => void this.saves(false))] : []), this.mi('Settings', () => this.settings(() => void this.title()))),
-      E('div', { class: 'ver' }, this.h.persistent() ? 'Phase 1 build 0.1.0' : 'This browser is blocking storage, so progress will not be kept')));
+      E('div', { class: 'ver' }, this.h.persistent() ? 'Version 0.2.0' : 'This browser is blocking storage, so progress will not be kept')));
   }
   async saves(replace: boolean) {
     const s = await this.h.slots();
@@ -66,16 +88,18 @@ export class UI {
   confirm(t: string, p: string, yes: string, f: () => void, danger = false) { const d = E('div', { class: 'scr dark', style: 'z-index:9' }, E('div', { class: 'dlg', role: 'alertdialog' }, E('h2', {}, t), E('p', {}, p), E('div', {}, E('button', { class: 'btn', onclick: () => d.remove() }, 'Cancel'), E('button', { class: 'btn ' + (danger ? 'r' : 'y'), onclick: () => { d.remove(); f(); } }, yes)))); this.root.append(d); }
 
   creator(a: Appearance) {
-    let day = 1; const D = [30, 60, 120], DN = ['30 minutes', '1 hour', '2 hours'], name = E('input', { type: 'text', maxlength: 20, value: a.sex === 'm' ? 'Walt Hargrove' : 'June Hargrove', 'aria-label': 'Name', autocomplete: 'off' });
+    let day = 1; const rules: Rules = { ...DEFAULT_RULES }; const D = [30, 60, 120], DN = ['30 minutes', '1 hour', '2 hours'], name = E('input', { type: 'text', maxlength: 20, value: a.sex === 'm' ? 'Walt Hargrove' : 'June Hargrove', 'aria-label': 'Name', autocomplete: 'off' });
     const body = E('div', { class: 'body' }), draw = () => {
       const row = (label: string, k: keyof Appearance, names: string[] | null, cols?: number[]) => { const n = (names ?? cols)!.length, step = (d: number) => { this.h.blip(); (a[k] as number) = ((a[k] as number) + d + n) % n; this.h.setLook(a); draw(); }, v = a[k] as number; return E('div', { class: 'row' }, E('span', { class: 'lb' }, label), E('div', { class: 'pick' }, E('button', { 'aria-label': `Previous ${label}`, onclick: () => step(-1) }, '‹'), cols ? E('output', { html: `<i style="background:${hexc(cols[v])}"></i>${names ? names[v] : `${v + 1} of ${n}`}` }) : E('output', {}, names![v]), E('button', { 'aria-label': `Next ${label}`, onclick: () => step(1) }, '›'))); };
       const top = body.scrollTop, flip = () => { this.h.blip(); a.sex = a.sex === 'm' ? 'f' : 'm'; if (a.sex === 'f') a.beard = 0; if (name.value === 'Walt Hargrove' || name.value === 'June Hargrove') name.value = a.sex === 'm' ? 'Walt Hargrove' : 'June Hargrove'; this.h.setLook(a); draw(); };
+      const opt = <T>(label: string, small: string, vals: T[], names: string[], get: () => T, put: (v: T) => void) => { const step = (d: number) => { this.h.blip(); put(vals[(vals.indexOf(get()) + d + vals.length) % vals.length]); draw(); }; return E('div', { class: 'row' }, E('span', { class: 'lb' }, label, ...(small ? [E('small', {}, small)] : [])), E('div', { class: 'pick' }, E('button', { 'aria-label': `Previous ${label}`, onclick: () => step(-1) }, '‹'), E('output', {}, names[vals.indexOf(get())]), E('button', { 'aria-label': `Next ${label}`, onclick: () => step(1) }, '›'))); };
       body.replaceChildren(E('div', { class: 'row' }, E('span', { class: 'lb' }, 'Name'), name), E('div', { class: 'row' }, E('span', { class: 'lb' }, 'Body'), E('div', { class: 'pick' }, E('button', { 'aria-label': 'Previous body', onclick: flip }, '‹'), E('output', {}, a.sex === 'm' ? 'Male' : 'Female'), E('button', { 'aria-label': 'Next body', onclick: flip }, '›'))),
         row('Skin', 'skin', null, SKINS), row('Hair', 'hair', HAIR_STYLES), row('Hair color', 'hairColor', null, HAIR_COLORS), ...(a.sex === 'm' ? [row('Facial hair', 'beard', BEARDS)] : []), row('Hat', 'hat', HATS), row('Top', 'top', TOPS), row('Top color', 'topColor', null, TOP_COLORS), row('Pants', 'pants', null, PANTS), row('Boots', 'shoes', null, SHOES), row('Backpack', 'pack', PACKS),
-        E('div', { class: 'row' }, E('span', { class: 'lb' }, 'Day length', E('small', {}, 'Real time per game day')), E('div', { class: 'pick' }, E('button', { 'aria-label': 'Shorter days', onclick: () => { day = (day + 2) % 3; draw(); } }, '‹'), E('output', {}, DN[day]), E('button', { 'aria-label': 'Longer days', onclick: () => { day = (day + 1) % 3; draw(); } }, '›')))); body.scrollTop = top;
+        E('div', { class: 'row' }, E('span', { class: 'lb' }, 'Day length', E('small', {}, 'Real time per game day')), E('div', { class: 'pick' }, E('button', { 'aria-label': 'Shorter days', onclick: () => { day = (day + 2) % 3; draw(); } }, '‹'), E('output', {}, DN[day]), E('button', { 'aria-label': 'Longer days', onclick: () => { day = (day + 1) % 3; draw(); } }, '›'))),
+        opt('Zombies', '', [0, 25, 60, 120, 200], ['None', 'Few', 'Normal', 'Many', 'Overrun'], () => rules.zombies, v => { rules.zombies = v; }), opt('Zombie speed', '', ['slow', 'normal', 'fast'] as Rules['speed'][], ['Slow', 'Normal', 'Sprinters'], () => rules.speed, v => { rules.speed = v; }), opt('Infection', 'What can turn you', ['all', 'bites', 'off'] as Rules['infection'][], ['Any wound', 'Bites only', 'Off'], () => rules.infection, v => { rules.infection = v; }), opt('Permanent death', 'Dying deletes the save', [true, false], ['On', 'Off'], () => rules.permadeath, v => { rules.permadeath = v; })); body.scrollTop = top;
     }; draw();
     const spin = E('div', { id: 'spin' }, E('p', {}, 'Drag to turn')); let px: number | null = null; spin.addEventListener('pointerdown', e => { px = e.clientX; try { spin.setPointerCapture(e.pointerId); } catch { /* ignore */ } }); spin.addEventListener('pointermove', e => { if (px !== null) { this.h.spin((e.clientX - px) * .012); px = e.clientX; } }); for (const n of ['pointerup', 'pointercancel']) spin.addEventListener(n, () => (px = null));
-    this.play(false); this.open(E('div', { class: 'scr', id: 'creator' }, spin, E('div', { class: 'side' }, E('div', { class: 'hd' }, E('h2', {}, 'Who were you?')), body, E('div', { class: 'foot' }, E('button', { class: 'btn', onclick: () => void this.title() }, 'Back'), E('button', { class: 'btn', onclick: () => { Object.assign(a, this.h.randomLook()); this.h.setLook(a); draw(); } }, 'Randomize'), E('button', { class: 'btn y', onclick: () => this.h.begin(name.value.trim() || 'Survivor', D[day]) }, 'Start')))));
+    this.play(false); this.open(E('div', { class: 'scr', id: 'creator' }, spin, E('div', { class: 'side' }, E('div', { class: 'hd' }, E('h2', {}, 'Who were you?')), body, E('div', { class: 'foot' }, E('button', { class: 'btn', onclick: () => void this.title() }, 'Back'), E('button', { class: 'btn', onclick: () => { Object.assign(a, this.h.randomLook()); this.h.setLook(a); draw(); } }, 'Randomize'), E('button', { class: 'btn y', onclick: () => this.h.begin(name.value.trim() || 'Survivor', D[day], rules) }, 'Start')))));
   }
   pauseMenu(sub: string) { this.open(E('div', { class: 'scr shade' }, E('div', { class: 'col' }, E('h2', {}, 'Paused'), E('p', { class: 'tag' }, sub), this.mi('Resume', () => this.h.resume(), { pri: true }), this.mi('Settings', () => this.settings(() => this.pauseMenu(sub))), this.mi('Save and quit', () => this.h.quit())))); }
   settings(back: () => void) {

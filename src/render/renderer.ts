@@ -4,13 +4,15 @@ import type { Bounds } from './mesh';
 import { BLIT_FS, DEPTH_FS, MAX_LIGHTS, POST_FS, QUAD_VS, SKIN_VS, WORLD_FS, WORLD_VS } from './shaders';
 import { mul, ortho, type Mat4, type V3 } from '../core/math';
 import { paintAll, LAYER_COUNT, TS, type Tex } from '../art/textures';
+import { iconPage } from '../art/icons';
+import { humanTexture, zombieLook } from '../art/human';
 
 export interface Light { x: number; y: number; z: number; r: number; color: V3; room?: [number, number, number, number] }
 export interface BuildingView { solid: Mesh; roof: Mesh; dyn: Mesh; glass: Mesh; roofFade: number; cut: number }
-export interface SkinView { mesh: Mesh; bones: Float32Array; inside: boolean; x: number; z: number }
+export interface SkinView { mesh: Mesh; bones: Float32Array; inside: boolean; x: number; z: number; alpha?: number; flash?: number }
 export interface Sky { sunDir: V3; sunCol: V3; sky: V3; bounce: V3; ambIn: V3; fogCol: V3; night: number }
 export interface FrameInput {
-  chunks: Mesh[]; buildings: BuildingView[]; skins: SkinView[]; lights: Light[]; sky: Sky;
+  chunks: Mesh[]; fx: Mesh[]; hurt: number; buildings: BuildingView[]; skins: SkinView[]; lights: Light[]; sky: Sky;
   cam: { x: number; y: number; z: number; ppm: number };
   player: { x: number; y: number; z: number; inside: number };
   vis: Float32Array; flash: { x: number; z: number; k: number };
@@ -42,7 +44,7 @@ export class Renderer {
     this.tex = gl.createTexture()!; this.visTex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 6, gl.RGBA8, TS, TS, LAYER_COUNT);
-    paintAll((i, t) => this.setLayer(i, t, false));
+    paintAll((i, t) => this.setLayer(i, t, false), { items: iconPage, zombie: v => humanTexture(zombieLook(v), { stage: v % 3, seed: 40 + v }) });
     gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -130,7 +132,7 @@ export class Renderer {
       for (const m of fr.chunks) if (near(m.bounds)) draw(m);
       for (const b of fr.buildings) if (near(b.roof.bounds)) { draw(b.solid); draw(b.roof); draw(b.dyn); }
       const q = this.ds.use(); q.m('uVP', sunVP).i('uTex', 0);
-      for (const s of fr.skins) { gl.uniformMatrix4fv(q.u('uB'), false, s.bones); draw(s.mesh); }
+      for (const s of fr.skins) if ((s.alpha ?? 1) > .5 && Math.abs(s.x - fr.cam.x) + Math.abs(s.z - fr.cam.z) < ext * 1.5) { gl.uniformMatrix4fv(q.u('uB'), false, s.bones); draw(s.mesh); }
       gl.disable(gl.POLYGON_OFFSET_FILL);
     }
 
@@ -155,18 +157,19 @@ export class Renderer {
         .v3('uToCam', [-CAM_F[0], -CAM_F[1], -CAM_F[2]]).v3('uCamR', CAM_R).v3('uCamU', CAM_U)
         .v3('uPlayer', [fr.player.x, fr.player.y, fr.player.z]).f('uTime', fr.time).f('uWind', fr.wind)
         .f('uWet', fr.wet).f('uRain', fr.rain).f('uSight', fr.sight).f('uInsideP', fr.player.inside).f('uFlash', fr.flash.x, fr.flash.z, fr.flash.k, 0).i('uLN', lights.length)
-        .f('uCut', 0).f('uRoof', 1);
+        .f('uCut', 0).f('uRoof', 1).f('uSkin', 1, 0);
       gl.uniform4fv(p.u('uLP'), LP); gl.uniform4fv(p.u('uLC'), LC); gl.uniform4fv(p.u('uLB'), LB);
       return p;
     };
     const skin = common(this.skin); gl.enable(gl.CULL_FACE);
-    for (const s of fr.skins) { skin.f('uInside', s.inside ? 1 : 0); gl.uniformMatrix4fv(skin.u('uB'), false, s.bones); draw(s.mesh); }
+    for (const s of fr.skins) { skin.f('uInside', s.inside ? 1 : 0).f('uSkin', s.alpha ?? 1, s.flash ?? 0); gl.uniformMatrix4fv(skin.u('uB'), false, s.bones); draw(s.mesh); }
     const wp = common(this.world);
     const vis = fr.buildings.filter(b => Renderer.inView(b.roof.bounds, cvx, cvy, hw, hh));
     gl.disable(gl.CULL_FACE);
     for (const b of vis) { wp.f('uCut', b.cut).f('uRoof', b.roofFade); draw(b.solid); draw(b.dyn); if (b.roofFade > 0.02) draw(b.roof); }
     gl.enable(gl.CULL_FACE); wp.f('uCut', 0).f('uRoof', 1);
     for (const m of fr.chunks) if (Renderer.inView(m.bounds, cvx, cvy, hw, hh)) draw(m);
+    for (const m of fr.fx) draw(m);
     // glass
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboGlass); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.disable(gl.CULL_FACE);
     for (const b of vis) { wp.f('uCut', b.cut).f('uRoof', b.roofFade); draw(b.glass); }
@@ -176,7 +179,7 @@ export class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.pFbo); gl.bindVertexArray(this.empty);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, this.col); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.nrm); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.dep);
     this.post.use().i('uCol', 3).i('uNrm', 4).i('uDep', 5).f('uRes', w, h).f('uPPM', ppm).f('uFar', FAR).f('uTime', fr.time).f('uFog', fr.fog).f('uRain', fr.rain)
-      .f('uFlashL', fr.lightning * 0.55).f('uNight', fr.sky.night).f('uFade', fr.fade).f('uAO', this.quality === 'low' ? 0 : 1).v3('uR', CAM_R).v3('uU', CAM_U).v3('uFw', CAM_F).v3('uEye', eye).v3('uFogCol', fr.sky.fogCol).v3('uPlayer', [fr.player.x, fr.player.y, fr.player.z]);
+      .f('uFlashL', fr.lightning * 0.55).f('uNight', fr.sky.night).f('uFade', fr.fade).f('uHurt', fr.hurt).f('uAO', this.quality === 'low' ? 0 : 1).v3('uR', CAM_R).v3('uU', CAM_U).v3('uFw', CAM_F).v3('uEye', eye).v3('uFogCol', fr.sky.fogCol).v3('uPlayer', [fr.player.x, fr.player.y, fr.player.z]);
     const halo = lights.filter(l => !l.room).slice(0, 8), HP = new Float32Array(24), HC = new Float32Array(24); // soft bloom around lamps outdoors
     halo.forEach((l, i) => { HP.set([w / 2 + (viewX(l.x, l.z) - cvx) * ppm, h / 2 + (viewY(l.x, l.y + .3, l.z) - cvy) * ppm, l.r * .17 * ppm], i * 3); const m = Math.max(...l.color); HC.set(l.color.map(v => v / Math.max(1, m)), i * 3); });
     gl.uniform3fv(this.post.u('uHP'), HP); gl.uniform3fv(this.post.u('uHC'), HC); this.post.i('uHN', halo.length);

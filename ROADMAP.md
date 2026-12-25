@@ -2,7 +2,7 @@
 
 A box is ticked only when the feature works in play, not when it merely has art.
 
-## Phase 1: Playable foundation (current)
+## Phase 1: Playable foundation (done)
 - [x] Rendering architecture
 - [x] Original isometric art
 - [x] Detailed residential neighborhood (7 enterable houses, playground, woods)
@@ -14,19 +14,24 @@ A box is ticked only when the feature works in play, not when it merely has art.
 - [x] Saves: three slots, autosave, versioned format
 - [x] Installable, works offline
 - [x] Vercel deployment (live files match the tested build)
-- [ ] Frame rate verified on real phones
+- [x] Frame rate on a real phone: 120 fps on a Galaxy S26 Ultra at High (v0.1, before zombies)
 
-## Phase 2: Core survival (next)
-- [ ] Zombies: sight, hearing, last-known position, wandering, groups, door and window attacks
-- [ ] Noise model (footsteps and smashed glass already report loudness and surface)
-- [ ] Combat: shove, melee, stamina, ground attacks, weapon durability
-- [ ] Body-part health, bleeding, infection
-- [ ] Inventory, containers, location-based loot
-- [ ] Hunger, thirst, fatigue
-- [ ] Death summary and restart
+## Phase 2: Core survival (current)
+- [x] Zombies: sight, hearing, last-known position, wandering, grouping, migration, 12 looks in three stages of decay
+- [x] They path through houses, beat down doors, break windows and climb in
+- [x] Noise: steps, doors, glass, fights, gunshots, house alarms
+- [x] Combat: shove, stomp, 11 melee weapons, revolver and shotgun, stamina, durability, stealth kills, reloading
+- [x] 16 body parts; scratches, deep cuts, bites and glass cuts; bleeding, festering, infection, bandaging, disinfecting, pills
+- [x] Hunger, thirst, fatigue, sleep, panic, pain, sickness, carrying weight
+- [x] Inventory with drag and drop, hotbar, 59 items with original icons, loot by location
+- [x] Death summary, permanent death (optional), restart
+- [x] World settings: zombie count, speed, infection rule, permanent death, day length
+- [ ] Frame rate with a full horde verified on a real phone
+- [ ] Balance pass from real play
+- [ ] Fractures and burns (nothing causes them yet)
 
 ## Phase 3: Survival depth
-Occupations, traits, skills, crafting, cooking, barricades, base building, sandbox presets. (Appearance and a five-state weather system already exist.)
+Occupations, traits, skills that improve with use, crafting, cooking, barricading, base building, body temperature, full sandbox presets. (Appearance, weather and the first world settings already exist.)
 
 ## Phase 4: Expanded world
 Chunk streaming, downtown, vehicles, farming, power and water failure, seasons, radio.

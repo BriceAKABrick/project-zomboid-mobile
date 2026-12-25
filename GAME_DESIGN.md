@@ -17,3 +17,13 @@
 **Movement.** Sneak 1.05 m/s, walk 2.15, sprint 4.7. Each step already reports surface and loudness for the coming noise model.
 
 **Time.** A day lasts 30 minutes, 1 hour or 2 hours of real time. Play starts at 3:40 PM so the first night arrives early.
+
+**The dead.** Slow, stupid and many. One is a problem you can solve; three is a decision; six is usually the end. They see about 17 m by day and 8 m at night, half that if you sneak, and lose you when you break line of sight and keep moving. Sound carries further than sight: a gunshot is heard for 48 m or more.
+
+**Fighting.** Every swing costs stamina, and an exhausted swing is weak. Shove to make room, strike what falls. A blade from behind on something that has not noticed you is one quiet kill. In automated duels, a bat beats one zombie every time and gets hurt nearly every time against six.
+
+**Wounds.** By default a scratch carries a 7% chance of infection, a deep cut 25% and a bite 100%. Infection shows no sign for about half a day, then kills in roughly 58 game hours. Antibiotics cure festering wounds, never bites. World settings can limit infection to bites or turn it off.
+
+**Needs.** About 33 game hours without water, 74 without food.
+
+**Bodies** hold what people carried. Old ones are cleared once there are more than 70.

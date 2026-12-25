@@ -72,6 +72,12 @@ export class Collision {
     const c = axis === 'x' ? x : z, line = axis === 'x' ? z : x;
     for (let p = Math.floor(c - w / 2 + 0.01); p <= Math.floor(c + w / 2 - 0.01); p++) this.edge(axis, line, p, blocked ? 1 : 0);
   }
+  /** Can something at a see something at b? Glass is transparent; walls, shut doors and tall fences are not. */
+  los(x0: number, z0: number, x1: number, z1: number): boolean {
+    const W = this.W + 1, L = Math.hypot(x1 - x0, z1 - z0); if (L < 1e-4) return true; const dx = (x1 - x0) / L || 1e-6, dz = (z1 - z0) / L || 1e-6; let ix = Math.floor(x0), iz = Math.floor(z0); const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
+    let tx = (dx > 0 ? ix + 1 - x0 : x0 - ix) / Math.abs(dx), tz = (dz > 0 ? iz + 1 - z0 : z0 - iz) / Math.abs(dz); const ddx = 1 / Math.abs(dx), ddz = 1 / Math.abs(dz);
+    for (;;) { if (tx < tz) { if (tx >= L) return true; const l = dx > 0 ? ix + 1 : ix; if (l >= 0 && l < W && iz >= 0 && iz < this.D && this.ex[iz * W + l]) return false; ix += sx; tx += ddx; } else { if (tz >= L) return true; const l = dz > 0 ? iz + 1 : iz; if (l >= 0 && l <= this.D && ix >= 0 && ix < this.W && this.ez[l * W + ix]) return false; iz += sz; tz += ddz; } }
+  }
   /** Distance to the first wall for every direction around a point: feeds the flashlight and the sight shader. */
   visibility(px: number, pz: number, out: Float32Array, max = 34) {
     const W = this.W + 1, n = out.length;

@@ -1,11 +1,15 @@
 import type { PlayerState } from '../entities/player';
 import type { WorldState } from '../world/world';
 import type { TimeState } from '../world/sky';
+import type { SessionSave } from '../game/session';
 
-export const SAVE_VERSION = 1;
-export interface SaveGame { version: number; slot: number; created: number; updated: number; played: number; seed: number; dayLength: number; zoom: number; player: PlayerState; world: WorldState; time: TimeState; cloud: number; rain: number; fog: number }
+export const SAVE_VERSION = 2;
+export interface SaveGame { version: number; slot: number; created: number; updated: number; played: number; seed: number; dayLength: number; zoom: number; player: PlayerState; world: WorldState; time: TimeState; cloud: number; rain: number; fog: number; /** null in saves from before the dead arrived */ session: SessionSave | null }
 /** migrations[n] upgrades a version-n save to version n+1. Never edit an old one; add the next. */
-const migrations: Record<number, (s: Record<string, unknown>) => Record<string, unknown>> = {};
+const migrations: Record<number, (s: Record<string, unknown>) => Record<string, unknown>> = {
+  // 0.1 saves have no body, belongings or zombies. The game rolls a fresh start around the survivor when it sees null.
+  1: s => ({ ...s, session: null }),
+};
 export function migrate(raw: Record<string, unknown>): SaveGame | null {
   let s = raw, v = Number(s.version); if (!Number.isInteger(v) || v < 1 || v > SAVE_VERSION) return null;
   while (v < SAVE_VERSION) { const m = migrations[v]; if (!m) return null; s = m(s); v++; s.version = v; }

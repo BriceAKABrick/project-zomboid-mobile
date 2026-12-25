@@ -1,0 +1,2 @@
+/** Tiny element factory. Text children are always inserted as text, never markup. */
+export const E = <K extends keyof HTMLElementTagNameMap>(tag: K, p: Record<string, unknown> = {}, ...kids: (Node | string)[]) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(p)) { if (k === 'html') e.innerHTML = String(v); else if (k.startsWith('on')) e.addEventListener(k.slice(2), v as EventListener); else if (v !== false) e.setAttribute(k, v === true ? '' : String(v)); } e.append(...kids); return e; };

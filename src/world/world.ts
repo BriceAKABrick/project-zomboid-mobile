@@ -1,8 +1,9 @@
 import { Cat, F, L, MeshBuilder, type Rect } from '../render/mesh';
 import { Mesh, type GL } from '../render/gl';
 import type { BuildingView, Light } from '../render/renderer';
-import { Building, BASE, type Door, type Switch_, type Window_ } from './building';
+import { Building, BASE, doorHP, type Door, type Fixture, type Switch_, type Window_ } from './building';
 import { Collision, SIGHT_RAYS } from './collision';
+import { Nav } from './nav';
 import { BUSHES, CARS, CROSS, DECALS, DRIVES, FENCES, HEDGES, HOUSES, PROPS, RING, ROAD, TREES, WORLD_D, WORLD_W } from '../data/neighborhood';
 import { OUTDOOR, broadleaf, bush, car, conifer, deadTree, hedge, tuft } from '../art/outdoor';
 import { FURNITURE, shade } from '../art/furniture';
@@ -11,14 +12,16 @@ import { clamp, damp, rng, vnoise, type Rng } from '../core/math';
 
 const CH = 16, CX = Math.ceil(WORLD_W / CH), CZ = Math.ceil(WORLD_D / CH);
 export type Surface = 'grass' | 'hard' | 'wood' | 'carpet' | 'leaves' | 'tile';
-export interface WorldState { doors: Record<string, [0 | 1, 0 | 1]>; windows: Record<string, [Window_['state'], 0 | 1]>; lights: Record<string, 0 | 1> }
+export interface WorldState { doors: Record<string, [0 | 1, 0 | 1, number?]>; windows: Record<string, [Window_['state'], 0 | 1, number?]>; lights: Record<string, 0 | 1> }
 
+/** A gap something could come through. `pass`: walk through now. `climb`: get over it. Otherwise it has to be broken. */
+export interface Gap { kind: 'door' | 'window' | 'fence'; axis: 'x' | 'z'; x: number; z: number; w: number; pass: boolean; climb: boolean }
 /** Everything that exists in the county: static scenery, houses, and the state of every opening and lamp. */
 export class World {
   col = new Collision(WORLD_W, WORLD_D); buildings: Building[] = []; chunks: Mesh[] = []; views: BuildingView[] = [];
   vis = new Float32Array(SIGHT_RAYS).fill(99); private cb: MeshBuilder[] = []; private moving = new Set<number>(); private streetLamps: Light[] = [];
   doors = new Map<string, Door>(); windows = new Map<string, Window_>(); switches = new Map<string, Switch_>();
-  private initial!: WorldState; hazards: [number, number, number][] = [];
+  private initial!: WorldState; nav: Nav; private gaps: ((() => Gap) | null)[] = [null]; stores: Fixture[] = []; private hops: { col: number; axis: 'x' | 'z'; x: number; z: number; w: number }[] = []; onChange: () => void = () => {}; hazards: [number, number, number][] = [];
 
   constructor(gl: GL | null, public seed: number) {
     for (let i = 0; i < CX * CZ; i++) this.cb.push(new MeshBuilder());
@@ -27,6 +30,7 @@ export class World {
     const r = rng(seed);
     this.ground(r); this.scenery(r); this.woods(r); this.undergrowth(r);
     for (const b of this.buildings) { b.doors.forEach(d => this.doors.set(d.id, d)); b.windows.forEach(w => this.windows.set(w.id, w)); b.switches.forEach(s => this.switches.set(s.id, s)); }
+    this.nav = new Nav(this.col); this.bakeNav(); for (const b of this.buildings) this.stores.push(...b.stores);
     this.initial = this.serialize();
     if (gl) {
       this.chunks = this.cb.map(b => new Mesh(gl, b));
@@ -92,8 +96,10 @@ export class World {
       const b = this.at(x, z), y = this.col.height(x, z), a = (yaw * Math.PI) / 180; b.cat = Cat.Prop;
       b.at(x, y, z, yaw, () => def.build(b, r, t ?? (def.tint ? def.tint[(r() * def.tint.length) | 0] : 0xffffff)));
       if (def.solid !== false) this.col.obb(x, z, def.w / 2, def.d / 2, a, def.h);
+      if (['shed', 'bin', 'mailbox', 'tent', 'suitcase', 'box'].includes(name)) this.stores.push({ id: `o.c${this.stores.length}`, kind: name, x, z, yaw: a, room: '', hw: def.w / 2, hd: def.d / 2 });
       if (name === 'streetlight') { this.streetLamps.push({ x: x + Math.sin(a) * 1.45, y: 4.75, z: z + Math.cos(a) * 1.45, r: 10.5, color: [2.7, 1.75, .8] }); }
     }
+    CARS.forEach((c, i) => { const a = (c.yaw * Math.PI) / 180, l = c.kind === 'van' ? 2.3 : c.kind === 'pickup' ? 2.3 : 2.1; this.stores.push({ id: `o.t${i}`, kind: 'trunk', x: c.x - Math.sin(a) * l, z: c.z - Math.cos(a) * l, yaw: a + Math.PI, room: '', hw: .8, hd: .4 }); });
     for (const c of CARS) { const b = this.at(c.x, c.z), y = this.col.height(c.x, c.z); b.cat = Cat.Prop; b.at(c.x, y, c.z, c.yaw, () => { const e = car(b, r, c); this.col.obb(c.x, c.z, e.hx, e.hz, (c.yaw * Math.PI) / 180, e.h); }); if (c.hazard) { const a = (c.yaw * Math.PI) / 180; this.hazards.push([c.x + Math.sin(a) * 2.6, .7, c.z + Math.cos(a) * 2.6], [c.x - Math.sin(a) * 2.6, .7, c.z - Math.cos(a) * 2.6]); } }
     // utility line
     const poles = [2.5, 24, 44.4, 64.6, 80.6].map(x => [x, 41.6]); const pd = OUTDOOR.pole;
@@ -114,7 +120,7 @@ export class World {
         });
         b.occluder = false;
       }
-      const e = .06; this.col.box(x0 - e, z0 - e, x1 + e, z1 + e, h, kind !== 'wood');
+      const e = .06, ci = this.col.box(x0 - e, z0 - e, x1 + e, z1 + e, h, kind !== 'wood'); if (kind !== 'wood') this.hops.push({ col: ci, axis: X ? 'x' : 'z', x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: len });
       if (kind === 'wood') for (let p = X ? x0 : z0; p < (X ? x1 : z1) - .3; p++) this.col.edge(X ? 'x' : 'z', X ? z0 : x0, p, 1);
     }
     for (const [x, z, len, yaw] of HEDGES) { const b = this.at(x, z); b.cat = Cat.Prop; b.at(x, 0, z, yaw, () => hedge(b, r, len)); this.col.obb(x, z, len / 2, .3, (yaw * Math.PI) / 180, .85); }
@@ -158,13 +164,30 @@ export class World {
     if (World.onRoad(x, z) || (z > 31.2 && z < 32.8) || (z > 42.2 && z < 43.8) || DRIVES.some(d => x > d[0] && z > d[1] && x < d[2] && z < d[3])) return 'hard'; if (this.col.height(x, z) >= .1) return 'wood';
     return World.forestness(x, z) > 0 ? 'leaves' : 'grass';
   }
-  setDoor(d: Door, open: boolean) { d.open = open; if (open) d.locked = false; this.buildings[d.b].syncDoor(d); this.moving.add(d.b); }
+  setDoor(d: Door, open: boolean) { d.open = open; if (open) d.locked = false; this.buildings[d.b].syncDoor(d); this.moving.add(d.b); this.changed(); }
+  changed() { this.nav.dirty(); this.onChange(); }
+  private bakeNav() {
+    const off: number[] = []; for (const b of this.buildings) { for (const d of b.doors) off.push(d.col); for (const w of b.windows) off.push(w.col); } off.push(...this.hops.map(h => h.col)); const was = off.map(i => this.col.list[i].on); off.forEach(i => this.col.enable(i, false)); this.nav.bake(); off.forEach((i, k) => this.col.enable(i, was[k]));
+    for (const b of this.buildings) {
+      for (const d of b.doors) { this.nav.addPortal({ kind: 'door', id: d.id, cost: () => (d.open ? 0 : 10 + Math.min(40, d.hp / 9)) }, d.axis, d.x, d.z, d.w); this.gaps.push(() => ({ kind: 'door', axis: d.axis, x: d.x, z: d.z, w: d.w, pass: d.open, climb: false })); }
+      for (const w of b.windows) { const over = () => w.state === 'open' || w.state === 'broken' || w.state === 'cleared'; this.nav.addPortal({ kind: 'window', id: w.id, cost: () => (over() ? 9 : w.state === 'boarded' ? 44 : 16) }, w.axis, w.x, w.z, w.w); this.gaps.push(() => ({ kind: 'window', axis: w.axis, x: w.x, z: w.z, w: w.w, pass: false, climb: over() })); }
+    }
+    for (const h of this.hops) { this.nav.addPortal({ kind: 'window', id: 'fence', cost: () => 12 }, h.axis, h.x, h.z, h.w); this.gaps.push(() => ({ kind: 'fence', axis: h.axis, x: h.x, z: h.z, w: h.w, pass: false, climb: true })); }
+  }
+  opening(p: number): Gap | null { return this.gaps[p]?.() ?? null; }
+  /** Something is beating on an opening. Returns true when it gives way. */
+  batter(p: number, dmg: number): boolean {
+    const id = this.nav.portals[p]?.id, d = id ? this.doors.get(id) : undefined, w = id ? this.windows.get(id) : undefined;
+    if (d) { if (d.open) return false; d.hp -= dmg; d.shake = .35; this.moving.add(d.b); if (d.hp > 0) return false; d.hp = 0; d.t = 1; this.setDoor(d, true); return true; }
+    if (w) { w.hp -= dmg; if (w.hp > 0) return false; w.state = 'broken'; w.hp = 0; this.col.sight(w.axis, w.x, w.z, w.w, false); this.moving.add(w.b); this.changed(); return true; }
+    return false;
+  }
   touch(b: number) { this.moving.add(b); }
   update(dt: number, inside: Building | null) {
     this.buildings.forEach((b, i) => {
       const v = this.views[i]; if (v) { const on = b === inside ? 1 : 0; v.roofFade = damp(v.roofFade, 1 - on, 7, dt); v.cut = damp(v.cut, on, 8, dt); if (v.roofFade > .985 && !on) v.roofFade = 1; if (v.cut < .01) v.cut = 0; }
       if (!this.moving.has(i)) return;
-      let busy = false;
+      let busy = false; for (const d of b.doors) if (d.shake > 0) { d.shake = Math.max(0, d.shake - dt); busy = true; }
       for (const d of b.doors) { const t = d.open ? 1 : 0; if (d.t !== t) { const s = dt * (d.kind === 'garage' ? 1.1 : 3.6); d.t = d.t < t ? Math.min(t, d.t + s) : Math.max(t, d.t - s); busy = true; } }
       for (const w of b.windows) { const t = w.state === 'open' ? 1 : 0; if (w.t !== t) { const s = dt * 3.2; w.t = w.t < t ? Math.min(t, w.t + s) : Math.max(t, w.t - s); busy = true; } }
       if (v) { const d = b.buildDynamic(); v.dyn.set(d.dyn); v.glass.set(d.glass); }
@@ -184,16 +207,17 @@ export class World {
   }
   serialize(): WorldState {
     const s: WorldState = { doors: {}, windows: {}, lights: {} };
-    for (const b of this.buildings) { b.doors.forEach(d => (s.doors[d.id] = [d.open ? 1 : 0, d.locked ? 1 : 0])); b.windows.forEach(w => (s.windows[w.id] = [w.state, w.locked ? 1 : 0])); b.switches.forEach(l => (s.lights[l.id] = l.on ? 1 : 0)); }
+    for (const b of this.buildings) { b.doors.forEach(d => (s.doors[d.id] = [d.open ? 1 : 0, d.locked ? 1 : 0, Math.round(d.hp)])); b.windows.forEach(w => (s.windows[w.id] = [w.state, w.locked ? 1 : 0, Math.round(w.hp)])); b.switches.forEach(l => (s.lights[l.id] = l.on ? 1 : 0)); }
     return s;
   }
   restore(s: WorldState | null) {
     const st = s ?? this.initial;
     for (const b of this.buildings) {
-      for (const d of b.doors) { const v = st.doors[d.id] ?? this.initial.doors[d.id]; d.open = !!v[0]; d.locked = !!v[1]; d.t = d.open ? 1 : 0; b.syncDoor(d); }
-      for (const w of b.windows) { const v = st.windows[w.id] ?? this.initial.windows[w.id]; w.state = v[0]; w.locked = !!v[1]; w.t = w.state === 'open' ? 1 : 0; this.col.sight(w.axis, w.x, w.z, w.w, w.state === 'boarded'); }
+      for (const d of b.doors) { const v = st.doors[d.id] ?? this.initial.doors[d.id]; d.open = !!v[0]; d.locked = !!v[1]; d.hp = v[2] ?? doorHP(d.kind); d.shake = 0; d.t = d.open ? 1 : 0; b.syncDoor(d); }
+      for (const w of b.windows) { const v = st.windows[w.id] ?? this.initial.windows[w.id]; w.state = v[0]; w.locked = !!v[1]; w.hp = v[2] ?? (w.state === 'boarded' ? 90 : 18); w.t = w.state === 'open' ? 1 : 0; this.col.sight(w.axis, w.x, w.z, w.w, w.state === 'boarded'); }
       for (const l of b.switches) l.on = !!(st.lights[l.id] ?? this.initial.lights[l.id]);
       this.moving.add(b.index);
     }
+    this.changed();
   }
 }

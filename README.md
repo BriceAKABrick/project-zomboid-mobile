@@ -4,8 +4,9 @@ A hardcore isometric zombie survival sandbox for mobile browsers. Single-player,
 
 **Play: https://dead-county.vercel.app**
 
-**Status: Phase 1 (playable foundation), v0.1.0.** You can explore one detailed neighborhood. There are no zombies, combat, loot or survival needs yet; those are Phase 2.
+**Status: Phase 2 (core survival), v0.2.0.** One detailed neighborhood with zombies, melee and firearms, injuries and infection, 159 searchable containers, hunger, thirst, sleep and permanent death. Occupations, skills, crafting and base building are Phase 3.
 
+![A crowd on Orchard Lane](docs/horde.png)
 ![Orchard Lane](docs/street.png)
 ![Inside at night](docs/night.png)
 
@@ -16,7 +17,7 @@ npm install
 npm run dev        # http://localhost:5173, rebuilds on save
 npm run build      # production build in dist/
 npm run typecheck
-npm test           # headless world, collision and save checks
+npm test           # headless world, AI, combat, injury, loot and save checks
 ```
 
 `tests/play.e2e.mjs` plays the production build with real touch input. It needs Playwright, which is not a listed dependency so that deploys stay small: `npm i --no-save playwright && npx playwright install chromium && node tests/play.e2e.mjs`.
@@ -27,10 +28,14 @@ Hosted on Vercel as the `dead-county` project. Every push to `main` deploys to h
 
 ## Controls
 
-| | Touch | Keyboard |
+| | Touch | Keyboard and mouse |
 |---|---|---|
 | Move | Left thumb anywhere on the left side | WASD / arrows |
-| Interact | Large yellow button, or tap the object | E (Q for the second action) |
+| Attack | Red button, hold to repeat | Left click or Space |
+| Shove / aim / reload | Round buttons; an empty gun reloads itself on attack | V / right mouse / R |
+| Interact | Yellow button, or tap the object | E (Q for the second action) |
+| Weapons | Hotbar at the bottom | 1 to 4 |
+| Inventory and body | Bag button; drag items between panes | Tab or I |
 | Sprint / sneak / flashlight | Round buttons | Shift / C / F |
 | Zoom | Pinch | Mouse wheel |
 | Menu | Top right | Esc |

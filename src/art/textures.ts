@@ -348,12 +348,14 @@ function paintSigns(r: Rng): Tex {
   return t;
 }
 
-export function paintAll(onLayer: (index: number, t: Tex) => void) {
+export function paintAll(onLayer: (index: number, t: Tex) => void, extra: { items(page: number): Tex; zombie(v: number): Tex }) {
   for (const name of Object.keys(L) as LayerName[]) {
     const r = rng(1000 + L[name] * 77);
     if (name === 'art') onLayer(L[name], paintArt(r));
     else if (name === 'signs') onLayer(L[name], paintSigns(r));
     else if (name === 'human') onLayer(L[name], new Tex());
+    else if (name.startsWith('items')) onLayer(L[name], extra.items(Number(name.slice(5))));
+    else if (/^z\d/.test(name)) onLayer(L[name], extra.zombie(Number(name.slice(1))));
     else onLayer(L[name], P[name]!(r));
   }
 }

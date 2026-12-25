@@ -1,3 +1,3 @@
-import { build } from 'esbuild'; import { spawnSync } from 'node:child_process'; import { mkdirSync } from 'node:fs';
-mkdirSync('dist', { recursive: true }); await build({ entryPoints: ['tests/world.test.ts'], bundle: true, platform: 'node', format: 'esm', outfile: 'node_modules/.cache/world.test.mjs', logLevel: 'error' });
-process.exit(spawnSync(process.execPath, ['node_modules/.cache/world.test.mjs'], { stdio: 'inherit' }).status ?? 1);
+import { build } from 'esbuild'; import { spawnSync } from 'node:child_process';
+let bad = 0; for (const t of ['world', 'survival']) { const out = `node_modules/.cache/${t}.test.mjs`; await build({ entryPoints: [`tests/${t}.test.ts`], bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'error' }); if (spawnSync(process.execPath, [out], { stdio: 'inherit' }).status) bad = 1; }
+process.exit(bad);

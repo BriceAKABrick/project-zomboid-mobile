@@ -39,6 +39,33 @@ export class Sound {
   climb() { this.hit({ f: 420, q: .7, dur: .28, vol: .12, attack: .08 }); this.hit({ f: 170, type: 'lowpass', dur: .14, vol: .5, at: .78 }); }
   click() { this.hit({ f: 2800, q: 5, dur: .025, vol: .2 }); }
   ui() { this.hit({ f: 1200, q: 3, dur: .03, vol: .08 }); }
+  /** Everything the dead and the fighting make, placed left to right and by distance. */
+  at(k: 'moan' | 'alert' | 'bash' | 'glass' | 'wood' | 'thud' | 'step' | 'snarl' | 'swing' | 'hit' | 'stab' | 'crack' | 'rip' | 'hurt' | 'load' | 'item' | 'eat' | 'drink' | 'alarm' | 'death', pan: number, v: number) {
+    if (v < .01) return; const r = .85 + Math.random() * .3;
+    switch (k) {
+      case 'moan': { const f = 88 * r, d = 1.1 + Math.random() * .9; this.voice(f, f * (.72 + Math.random() * .5), d, .085 * v, pan, 420 + Math.random() * 260); break; }
+      case 'alert': this.voice(120 * r, 190 * r, .9, .16 * v, pan, 900); break; case 'snarl': this.voice(150 * r, 85 * r, .42, .15 * v, pan, 1100); break;
+      case 'bash': this.hit({ f: 150 * r, type: 'lowpass', dur: .22, vol: .9 * v, pan }); this.hit({ f: 620 * r, q: 1.5, dur: .08, vol: .3 * v, pan }); break;
+      case 'glass': this.hit({ f: 5200, type: 'highpass', dur: .35, vol: .5 * v, pan }); for (let i = 0; i < 10; i++) this.tone({ f: 1900 + Math.random() * 3600, type: 'triangle', dur: .1, vol: .04 * v, at: Math.random() * .4, pan }); break;
+      case 'wood': this.hit({ f: 420, type: 'lowpass', dur: .3, vol: v, pan }); for (let i = 0; i < 5; i++) this.hit({ f: 900 + Math.random() * 1400, q: 2, dur: .06, vol: .35 * v, at: Math.random() * .22, pan }); break;
+      case 'thud': this.hit({ f: 130 * r, type: 'lowpass', dur: .2, vol: .8 * v, pan }); break; case 'step': this.hit({ f: 900 * r, q: .7, dur: .1, vol: .1 * v, pan }); break;
+      case 'swing': this.hit({ f: 420, f1: 1300, q: 1.2, dur: .2, vol: .2 * v, attack: .07 }); break;
+      case 'hit': this.hit({ f: 210 * r, type: 'lowpass', dur: .14, vol: 1.0 * v }); this.hit({ f: 950 * r, q: 1, dur: .06, vol: .45 * v }); break; case 'stab': this.hit({ f: 1700 * r, q: .8, dur: .09, vol: .35 * v }); this.hit({ f: 240, type: 'lowpass', dur: .1, vol: .6 * v }); break;
+      case 'crack': this.hit({ f: 1300 * r, q: 1.6, dur: .05, vol: .6 * v }); this.hit({ f: 340, type: 'lowpass', dur: .2, vol: .9 * v, at: .02 }); this.hit({ f: 700, q: .6, dur: .16, vol: .3 * v, at: .05 }); break;
+      case 'rip': this.hit({ f: 2200, f1: 3600, q: .7, dur: .22, vol: .22 * (v || 1), attack: .03 }); break; case 'hurt': this.voice(190 * r, 130, .34, .26, 0, 1400); break; case 'death': this.voice(170, 60, 1.8, .3, 0, 900); break;
+      case 'load': this.hit({ f: 2400, q: 6, dur: .03, vol: .3 * v }); this.hit({ f: 1100, q: 5, dur: .04, vol: .28 * v, at: .07 }); break; case 'item': this.hit({ f: 1300 * r, q: .8, dur: .06, vol: .16 * v }); break;
+      case 'eat': for (let i = 0; i < 3; i++) this.hit({ f: 1500 * r, q: 1, dur: .07, vol: .14 * v, at: i * .16 }); break; case 'drink': for (let i = 0; i < 3; i++) this.tone({ f: 260, f1: 180, dur: .09, vol: .09 * v, at: i * .2 }); break;
+      case 'alarm': this.tone({ f: 1250, type: 'square', dur: .2, vol: .16 * v, pan }); this.tone({ f: 940, type: 'square', dur: .2, vol: .16 * v, at: .24, pan }); break;
+    }
+  }
+  /** A throat: buzzy source through a formant, with breath on top. */
+  private voice(f: number, f1: number, dur: number, vol: number, pan: number, formant: number) {
+    const c = this.c; if (!c || c.state !== 'running' || this.voices > 9) return; this.voices++; const t = c.currentTime, o = c.createOscillator(), l = c.createOscillator(), lg = c.createGain(), b = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.12, t + dur * .3); o.frequency.exponentialRampToValueAtTime(f1, t + dur); l.frequency.value = 21 + Math.random() * 14; lg.gain.value = f * .17; l.connect(lg).connect(o.frequency); b.type = 'bandpass'; b.Q.value = 2.2; b.frequency.setValueAtTime(formant * .7, t); b.frequency.linearRampToValueAtTime(formant, t + dur * .35); b.frequency.linearRampToValueAtTime(formant * .55, t + dur);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(.0002, vol * 2.4), t + dur * .22); g.gain.exponentialRampToValueAtTime(.0001, t + dur); p.pan.value = pan; o.connect(b).connect(g).connect(p).connect(this.out); o.start(t); l.start(t); o.stop(t + dur + .05); l.stop(t + dur + .05); o.onended = () => { this.voices--; }; this.hit({ f: formant * 1.6, q: .8, dur: dur * .8, vol: vol * .8, attack: dur * .25, pan });
+  }
+  private voices = 0;
+  gun(big: boolean, inside: boolean) { this.hit({ f: 3200, f1: 500, type: 'lowpass', dur: big ? .2 : .13, vol: 1.3 }); this.hit({ f: 190, f1: 50, type: 'lowpass', dur: big ? .5 : .32, vol: 1.4 }); this.hit({ f: 900, f1: 180, type: 'lowpass', dur: inside ? .5 : 1.7, vol: inside ? .4 : .28, at: .06, attack: .02 }); if (big) { this.hit({ f: 1500, q: 4, dur: .05, vol: .4, at: .42 }); this.hit({ f: 1100, q: 4, dur: .05, vol: .4, at: .55 }); } }
   thunder(delay: number) { this.hit({ f: 900, f1: 90, type: 'lowpass', dur: .7, vol: .55, at: delay, attack: .03 }); this.hit({ f: 210, f1: 45, type: 'lowpass', dur: 4.2, vol: .75, at: delay + .15, attack: .3 }); this.hit({ f: 120, f1: 50, type: 'lowpass', dur: 3, vol: .5, at: delay + 1.2, attack: .5 }); }
   update(dt: number, e: { wind: number; rain: number; dark: number; inside: boolean; quiet: boolean }) {
     const c = this.c; if (!c || c.state !== 'running') return; const t = c.currentTime, set = (n: string, v: number, f?: number) => { this.amb[n].g.gain.setTargetAtTime(v, t, .35); if (f) this.amb[n].f!.frequency.setTargetAtTime(f, t, .8); }, i = e.inside ? .35 : 1, gust = .6 + .4 * Math.sin(t * .31) * Math.sin(t * .13 + 1);

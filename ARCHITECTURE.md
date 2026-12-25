@@ -5,7 +5,7 @@ TypeScript, WebGL2, esbuild. No runtime dependencies.
 ## Why not Phaser
 The brief suggested Phaser 3 "or a more suitable stack". Phaser draws flat sprites sorted by hand. Here the world is real 3D geometry seen by one fixed 2:1 camera and rendered at pixel-art resolution, then scaled up by a whole number. That gives per-pixel depth sorting, one consistent scale and light direction, real shadows, smooth turning in every direction and clothing that is simply part of the mesh. The trade-off is that we maintain the renderer. (The first build was also made in a workspace that could not download packages; the reasons above are why it should stay.)
 
-There are therefore no image sprite sheets: textures are painted in code at load into a 36-layer texture array, which is the atlas.
+There are therefore no image sprite sheets: textures are painted in code at load into a 51-layer texture array, which is the atlas.
 
 ## Layout
 | Path | Responsibility |
@@ -15,7 +15,9 @@ There are therefore no image sprite sheets: textures are painted in code at load
 | `src/art` | Textures, furniture, trees, vehicles, the human mesh |
 | `src/render` | GL wrappers, mesh builder, shaders, frame graph |
 | `src/world` | World assembly, buildings, collision and sight, interactions, sky and weather |
-| `src/entities` | Player movement, animation |
+| `src/entities` | Player, zombies (AI and pose), skeleton solver, survivor animation |
+| `src/systems` | Body, inventory, blood and dropped items |
+| `src/game/session.ts` | One life: connects body, belongings, combat, horde and saving |
 | `src/input`, `src/ui`, `src/audio`, `src/save` | As named |
 | `src/main.ts` | Game states and the frame loop |
 
@@ -25,6 +27,15 @@ The simulation never imports the renderer's GL objects. `new World(null, seed)` 
 1. Sun shadow map. 2. World at art resolution into colour, normal/class and depth. 3. Glass. 4. Post: occlusion, outlines, fog, rain, lamp glow, grading. 5. Whole-number upscale, with the sub-pixel camera remainder applied so scrolling is smooth.
 
 Chunks are 16 m and culled per view. All chunks are built at load; streaming is Phase 4.
+
+## Zombies
+- `world/nav.ts` holds a half-metre grid. A flow field (Dial's algorithm, about 2.5 ms) is computed per destination and shared, so a crowd chasing one survivor needs one field. At most one new field per frame for anything not already chasing.
+- Doors, windows and low fences are *portals*: passable at a price that depends on their state. Call `world.changed()` whenever an opening changes, or paths go stale.
+- Beyond 34 m a zombie updates about three times a second without collision or animation.
+- 200 zombies cost about 1.9 ms per frame on the build machine; 60 on screen draw about 520k triangles including shadows.
+
+## Items and loot
+`data/items.ts` holds definitions, icon drawing programs and loot tables. A container's contents come from the world seed and its id on first look, and are saved only once touched. Append furniture to plans rather than inserting it, because container ids follow list order.
 
 ## Conventions
 - 1 unit is 1 metre, y up, +x runs down-right on screen, +z down-left. Yaw 0 faces +z.
